@@ -649,3 +649,18 @@ html[data-motion=full] .today .big-choice.next { animation: next-glow 2.6s ease-
 .rec-big.recording { background: #D9534F; animation: breathe 1.2s ease-in-out infinite; }
 .rec-state { min-height: 1.4em; }
 .rec-nav { justify-content: center; margin-top: 10px; }
+
+/* ---------- account: opt-in backup switches + consent (05.12.2026) ---------- */
+.acc-switch { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; font-size: 17px; }
+.acc-switch input { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 30px; border-radius: 30px; background: #CFCBC4; position: relative; cursor: pointer; transition: background .2s; }
+.acc-switch input::after { content: ''; position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: right .2s; }
+.acc-switch input:checked { background: var(--accent, #5E9C6B); }
+.acc-switch input:checked::after { right: 25px; }
+.acc-switch input:focus-visible { outline: 3px solid var(--accent, #5E9C6B); outline-offset: 2px; }
+.acc-points { margin: 0 0 12px; padding-inline-start: 20px; line-height: 1.6; }
+.acc-points li { margin-bottom: 6px; }
+.acc-agree { border-top: 0; font-weight: 600; }
+.acc-agree input { width: 22px; height: 22px; flex: none; }
+html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch input::after { transition: none; }
+.acc-modal .btn:disabled { opacity: .45; cursor: not-allowed; }
+.acc-agree > span { flex: 1; }
