@@ -189,6 +189,8 @@ function screen(...kids) {
   applyMotion();
   $app.replaceChildren(...kids);
   const f = $app.firstElementChild; if (f) f.classList.add('enter');
+  // 🗣 the communication board is one tap away on every child screen (fix #10), never on parent screens.
+  if (f && typeof aacFab === 'function' && !f.matches('.parent, .aac, .onboarding')) { const fab = aacFab(); if (fab) $app.append(fab); }
   window.scrollTo(0, 0);
 }
 
@@ -798,6 +800,8 @@ function parentScreen() {
       h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
+    typeof aacEditor === 'function' ? h('button', { class: 'snap', onclick: aacEditor }, h('span', { class: 'snap-icon' }, '🗣'),
+      h('span', {}, h('b', {}, 'לוח תקשורת'), h('br'), h('small', {}, 'מילים קבועות במקום קבוע, משפטים, הקלטה בקול שלך ומצב הדגמה'))) : null,
     typeof homeWordsWizard === 'function' ? h('button', { class: 'snap', onclick: () => homeWordsWizard(parentScreen) }, h('span', { class: 'snap-icon' }, '🏠'),
       h('span', {}, h('b', {}, 'מילים מהבית'), h('br'), h('small', {}, 'אמא, אבא ו-3–5 דברים שלה בצילום אמיתי. הן נכנסות ראשונות'))) : null,
     typeof sayTooCard === 'function' ? sayTooCard() : null,

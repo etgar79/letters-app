@@ -105,6 +105,7 @@ async function reportScreen() {
       h('p', { class: 'muted' }, 'מילים שהילד/ה אוהב/ת הן הכי טובות ללמידה. אפשר להוסיף עוד מילים כאלה ב"+ מילה".')),
     h('button', { class: 'snap', onclick: slpScreen }, h('span', { class: 'snap-icon' }, '💡'),
       h('span', {}, h('b', {}, 'עצות לתרגול'), h('br'), h('small', {}, 'איך לתרגל בבית, מה לעשות בתסכול ואיך לשלב מילים ביום-יום')))));
+  if (typeof aacReport === 'function') aacReport().then(c => { const r = document.querySelector('.report'); if (c && r) r.insertBefore(c, r.lastElementChild); });
 }
 
 const SLP = {
