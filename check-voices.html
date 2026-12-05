@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בדיקת קולות</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { user-select: text; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 14px; overflow: hidden; }
+  td, th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: start; font-size: 20px; }
+  th { font-size: 15px; color: var(--muted); }
+  td.big { font-size: 30px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>בדיקת קולות</h1>
+  <p class="muted">לשמוע כל קובץ בשני הקולות. מה שנשמע לא נכון: לכתוב לי ואייצר מחדש, או להקליט בקול שלך במסך ההורה.</p>
+  <table id="t"><tr><th>כתוב</th><th>מנוקד</th><th>הילה</th><th>הילה חלופי</th><th>אברי</th><th>אברי חלופי</th></tr></table>
+</div>
+<script src="letters.js"></script>
+<script>
+  const t = document.getElementById('t');
+  const a = new Audio();
+  const btn = (v, p) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '▶'; b.onclick = () => { a.src = `audio/${v}/${p}`; a.play(); }; return b; };
+  const items = LETTERS.map(l => [l.ch, l.name, l.audio]).concat(STARTER_WORDS.map(w => [stripNiqqud(w.text), w.text, w.audioFile]), [['סיימנו', 'סיימנו! כל הכבוד!', 'ui/done.mp3'], ['ננסה שוב', 'נְנַסֶּה שׁוּב', 'ui/again.mp3']],
+    Object.keys(SYL_VOWELS).flatMap(v => SYL_BASE.split('').map(ch => [sylText(ch, v), SYL_VOWELS[v], sylAudio(ch, v)])));
+  for (const [plain, nq, p] of items) {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = plain; tr.cells[0].className = 'big';
+    tr.insertCell().textContent = nq;
+    for (const v of ['hila', 'hila/alt', 'avri', 'avri/alt']) tr.insertCell().append(btn(v, p));
+  }
+</script>
+</body>
+</html>
