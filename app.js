@@ -84,9 +84,14 @@ const playLetter = (l, then) => {
   if (mode === 'sound') return playSyl(l.ch + '|a', then);
   playSyl(l.ch + '|a', () => setTimeout(() => playLetterName(l, then), 250));
 };
+// Which voice plays a word: the parent's own, the staff's (kit from a teacher / therapist), or the ready voice. Parent chooses the order.
 function playWord(w, then) {
-  if (w.audio) return play(urlForBlob(w.id + ':a:' + w.audioV, w.audio), w.text, then);
-  play((w.audioFile && recSrc('w:' + w.audioFile)) || vpath(w.audioFile), w.text, then); // parent's recording wins over the ready voice
+  const mine = w.audio ? urlForBlob(w.id + ':a:' + w.audioV, w.audio) : (w.audioFile && recSrc('w:' + w.audioFile)) || null;
+  const staff = w.staffAudio ? urlForBlob(w.id + ':s:' + w.staffAudioV, w.staffAudio) : null;
+  const ready = vpath(w.audioFile);
+  const order = (S && S.voiceOrder) || 'mine';
+  const seq = order === 'staff' ? [staff, mine, ready] : order === 'ready' ? [ready, mine, staff] : [mine, staff, ready];
+  play(seq.find(Boolean) || null, w.text, then);
 }
 let actx;
 function chime(big) {
@@ -774,6 +779,7 @@ function parentScreen() {
     h('button', { class: 'kid add', onclick: () => childEditor(null) }, '+ ילד/ה'));
 
   screen(h('section', { class: 'parent' },
+    typeof inboxCard === 'function' ? inboxCard() : null,
     h('div', { class: 'parent-top' }, h('h1', {}, 'מסך הורה'), h('button', { class: 'btn', onclick: () => (children.length > 1 ? childPicker() : homeScreen()) }, 'חזרה למשחק')),
     h('div', { class: 'card' }, h('h2', {}, 'ילדים'),
       h('p', { class: 'muted' }, 'לכל ילד יש מילים, הגדרות והתקדמות משלו. ההגדרות למטה הן של הילד המסומן.'), kids),
@@ -782,6 +788,7 @@ function parentScreen() {
     typeof reportScreen === 'function' ? h('button', { class: 'snap', onclick: reportScreen }, h('span', { class: 'snap-icon' }, '📊'),
       h('span', {}, h('b', {}, 'דוח, המלצות וקלינאית תקשורת'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
+    typeof staffLinksCard === 'function' ? staffLinksCard() : null,
     h('button', { class: 'snap', onclick: () => wordEditor(null, true) },
       h('span', { class: 'snap-icon' }, '📷'),
       h('span', {}, h('b', {}, 'צלם ולמד'), h('br'), h('small', {}, 'מצלמים משהו מהבית, כותבים מה זה, מקליטים – והוא נכנס למשחק'))),
@@ -1078,8 +1085,8 @@ async function importPack(file) {
 // ---------- backup ----------
 const blobToDataUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 const dataUrlToBlob = async u => (await fetch(u)).blob();
-const enc = async o => ({ ...o, photo: o.photo ? await blobToDataUrl(o.photo) : null, audio: o.audio ? await blobToDataUrl(o.audio) : null });
-const dec = async o => ({ ...o, photo: o.photo ? await dataUrlToBlob(o.photo) : null, audio: o.audio ? await dataUrlToBlob(o.audio) : null });
+const enc = async o => ({ ...o, photo: o.photo ? await blobToDataUrl(o.photo) : null, audio: o.audio ? await blobToDataUrl(o.audio) : null, ...(o.staffAudio ? { staffAudio: await blobToDataUrl(o.staffAudio) } : {}) });
+const dec = async o => ({ ...o, photo: o.photo ? await dataUrlToBlob(o.photo) : null, audio: o.audio ? await dataUrlToBlob(o.audio) : null, ...(o.staffAudio ? { staffAudio: await dataUrlToBlob(o.staffAudio) } : {}) });
 
 async function exportData(share = false) {
   const out = { app: 'letters-app', v: 2, at: new Date().toISOString(), pin: PIN, children: [], words: [], kv: {} };

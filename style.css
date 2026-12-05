@@ -664,3 +664,19 @@ html[data-motion=full] .today .big-choice.next { animation: next-glow 2.6s ease-
 html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch input::after { transition: none; }
 .acc-modal .btn:disabled { opacity: .45; cursor: not-allowed; }
 .acc-agree > span { flex: 1; }
+
+
+/* ---------- staff (teacher / therapist) kits, 05.12.2026 ---------- */
+.kit-inbox { border: 2px solid var(--accent, #5E9C6B); }
+.kit-in { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0; }
+.kit-in + .kit-in { border-top: 1px solid var(--line); padding-top: 10px; }
+.kit-icon { font-size: 34px; line-height: 1; }
+.kit-txt { flex: 1; min-width: 180px; }
+.kit-rows { max-height: 46vh; overflow: auto; margin: 6px 0 10px; }
+.kit-rows .thumb { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; }
+.link-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.link-row > div:first-child { flex: 1; min-width: 140px; }
+.link-row .acc-switch { border-top: 0; padding: 0; font-size: 15px; }
+.staff-code { font-size: 44px; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 12px; margin: 6px 0; border-radius: 16px; background: #EEF5EF; font-family: ui-monospace, Consolas, monospace; }
+.grp-in { font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); width: 140px; }
+.btn.small { padding: 4px 10px; font-size: 14px; min-height: 0; }

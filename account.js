@@ -1,7 +1,7 @@
 'use strict';
 // Parent account (only when FEATURES.accounts is on). Only the parent's email reaches the server; child data stays on the device.
 // Cloud backup of the parent's recordings / photos is opt-in, each behind its own switch with a consent screen (Etgar, 05.12.2026).
-const TERMS_VERSION = 'terms-2026-12-05-draft1';      // must match server.py
+const TERMS_VERSION = 'terms-2026-12-05-draft2';      // must match server.py
 const BACKUP_TEXT_VERSION = 'backup-2026-12-05-v1';   // must match server.py; bump when the consent text below changes
 const ACC = {
   get token() { return localStorage.getItem('acc-token'); },
@@ -16,7 +16,7 @@ async function api(path, method = 'GET', body) {
 }
 async function accountRefresh() {
   if (!FEATURES.accounts || !ACC.token) return;
-  try { ACC.me = await api('/api/me'); api('/api/ping', 'POST').catch(() => {}); syncBackups(); } catch (e) { ACC.me = null; ACC.token = null; }
+  try { ACC.me = await api('/api/me'); api('/api/ping', 'POST').catch(() => {}); syncBackups(); typeof refreshStaff === 'function' && refreshStaff(true); } catch (e) { ACC.me = null; ACC.token = null; }
 }
 const backupOn = kind => !!(FEATURES.accounts && ACC.me && ACC.me.backups && ACC.me.backups[kind]);
 
@@ -93,6 +93,7 @@ function accountCard() {
       h('h3', {}, 'גיבוי בענן'),
       h('p', { class: 'muted' }, 'כבוי מראש. כשהמתג כבוי, הכל נשאר רק במכשיר הזה. אפשר להדליק כל אחד בנפרד.'),
       sw('recordings'), sw('photos'),
+      typeof staffAccountRow === 'function' ? h('div', { class: 'btns' }, staffAccountRow()) : null,
       h('div', { class: 'btns' },
         ACC.me.admin ? h('a', { class: 'btn primary', href: 'admin.html' }, 'ניהול משתמשים') : null,
         h('button', { class: 'btn', onclick: async () => {

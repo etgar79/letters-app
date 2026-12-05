@@ -20,6 +20,9 @@
   <h1>ניהול משתמשים</h1>
   <p class="muted" id="msg">טוען…</p>
   <table id="t" hidden><thead><tr><th>מייל</th><th>נרשם</th><th>פעילות אחרונה</th><th>מצב</th><th></th></tr></thead><tbody></tbody></table>
+  <h2 style="margin-top:28px">צוות (גננות וקלינאיות)</h2>
+  <p class="muted" id="smsg">רק כאן מאשרים חשבון צוות. רואים כמה משפחות מחוברות, בלי שום תוכן של משפחות.</p>
+  <table id="st" hidden><thead><tr><th>שם שמוצג להורים</th><th>מייל</th><th>מצב</th><th>משפחות</th><th></th></tr></thead><tbody></tbody></table>
   <p><a class="btn" href="./">חזרה לאפליקציה</a></p>
 </div>
 <script src="features.js"></script>
@@ -59,7 +62,29 @@
       table.hidden = false;
     } catch (e) { msg.textContent = e.message; }
   }
-  load();
+  const ROLE = { staff_pending: 'ממתין לאישור', staff: 'מאושר', staff_blocked: 'חסום' };
+  const btn = (t, f, cls = 'btn') => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = f; return b; };
+  async function loadStaff() {
+    const sm = document.getElementById('smsg'), st = document.getElementById('st'), sb = st.tBodies[0];
+    try {
+      const { staff } = await call('/api/admin/staff');
+      if (!staff.length) { sm.textContent = 'אין בקשות צוות. איש צוות נרשם כהורה רגיל, ומבקש במסך החשבון "חשבון צוות".'; return; }
+      sb.replaceChildren();
+      for (const x of staff) {
+        const tr = sb.insertRow(); if (x.role === 'staff_blocked') tr.className = 'blocked';
+        tr.insertCell().textContent = x.staff_name || '—';
+        tr.insertCell().textContent = x.email; tr.cells[1].dir = 'ltr';
+        tr.insertCell().textContent = ROLE[x.role] || x.role;
+        tr.insertCell().textContent = x.families;
+        const td = tr.insertCell(), act = a => async () => { await call(`/api/admin/staff/${x.id}/${a}`, 'POST'); loadStaff(); };
+        if (x.role === 'staff_pending') td.append(btn('אישור', act('approve'), 'btn primary'), ' ', btn('דחייה', act('remove')));
+        if (x.role === 'staff') td.append(btn('חסימה', act('block')));
+        if (x.role === 'staff_blocked') td.append(btn('שחרור', act('unblock')), ' ', btn('הסרת תפקיד', async () => { if (confirm('להסיר את תפקיד הצוות? כל החיבורים למשפחות ינותקו.')) await act('remove')(); }));
+      }
+      st.hidden = false;
+    } catch (e) { sm.textContent = e.message; }
+  }
+  load().then(() => FEATURES.accounts && token && loadStaff());
 </script>
 </body>
 </html>
