@@ -786,7 +786,7 @@ function parentScreen() {
     typeof recordAllScreen === 'function' ? h('button', { class: 'snap', onclick: () => recordAllScreen() }, h('span', { class: 'snap-icon' }, '🎙'),
       h('span', {}, h('b', {}, 'להקליט את הכל בקול שלך'), h('br'), h('small', {}, 'אותיות, צלילים ומילים ברצף. נשמר במכשיר וגובר על הקול המוכן'))) : null,
     typeof reportScreen === 'function' ? h('button', { class: 'snap', onclick: reportScreen }, h('span', { class: 'snap-icon' }, '📊'),
-      h('span', {}, h('b', {}, 'דוח, המלצות וקלינאית תקשורת'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
+      h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
     h('button', { class: 'snap', onclick: () => wordEditor(null, true) },

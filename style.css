@@ -680,3 +680,6 @@ html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch i
 .staff-code { font-size: 44px; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 12px; margin: 6px 0; border-radius: 16px; background: #EEF5EF; font-family: ui-monospace, Consolas, monospace; }
 .grp-in { font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); width: 140px; }
 .btn.small { padding: 4px 10px; font-size: 14px; min-height: 0; }
+
+.slp-sub { font-size: 18px; font-weight: 600; margin: 0 4px 2px; }
+.slp-note { margin: 0 4px 10px; font-size: 14px; }

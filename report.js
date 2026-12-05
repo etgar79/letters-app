@@ -1,5 +1,5 @@
 'use strict';
-// Parent report + "קלינאית תקשורת" guidance. Activity is logged only on this device (kv 'log:<childId>').
+// Parent report + home-practice tips (general principles; no real clinician is involved in this content). Activity is logged only on this device (kv 'log:<childId>').
 // Rules for "what to practice next" follow common practice for autistic children (errorless learning, distributed practice,
 // generalization, interest-based words). The thresholds are working values, not clinical rules.
 
@@ -103,8 +103,8 @@ async function reportScreen() {
     h('div', { class: 'card' }, h('h2', {}, 'מה מעניין אותה/אותו'),
       topWords.length ? h('div', { class: 'chips' }, topWords.map(([w, n]) => h('span', { class: 'chip on' }, `${w} · ${n}`))) : h('p', { class: 'muted' }, 'כשהיא/הוא ישחק/תשחק בלוח המילים ובמשחק המילים, יופיעו כאן המילים שנבחרות הכי הרבה.'),
       h('p', { class: 'muted' }, 'מילים שהילד/ה אוהב/ת הן הכי טובות ללמידה. אפשר להוסיף עוד מילים כאלה ב"+ מילה".')),
-    h('button', { class: 'snap', onclick: slpScreen }, h('span', { class: 'snap-icon' }, '🗣️'),
-      h('span', {}, h('b', {}, 'קלינאית תקשורת: עצות להורים'), h('br'), h('small', {}, 'איך לתרגל בבית, מה לעשות בתסכול ואיך לשלב מילים ביום-יום')))));
+    h('button', { class: 'snap', onclick: slpScreen }, h('span', { class: 'snap-icon' }, '💡'),
+      h('span', {}, h('b', {}, 'עצות לתרגול'), h('br'), h('small', {}, 'איך לתרגל בבית, מה לעשות בתסכול ואיך לשלב מילים ביום-יום')))));
 }
 
 const SLP = {
@@ -130,10 +130,12 @@ const SLP = {
 };
 function slpScreen() {
   screen(h('section', { class: 'parent slp' },
-    h('div', { class: 'parent-top' }, h('h1', {}, '🗣️ קלינאית תקשורת'), h('button', { class: 'btn', onclick: reportScreen }, 'חזרה לדוח')),
+    h('div', { class: 'parent-top' }, h('h1', {}, '💡 עצות לתרגול'), h('button', { class: 'btn', onclick: reportScreen }, 'חזרה לדוח')),
+    h('p', { class: 'slp-sub' }, 'עצות לתרגול בבית, לפי עקרונות מקובלים בקלינאות תקשורת.'),
+    h('p', { class: 'muted slp-note' }, 'העצות אינן תחליף להערכה של קלינאית תקשורת.'),
     h('div', { class: 'card note-card' }, h('b', {}, 'חשוב: '), SLP.disclaimer),
     SLP.tips.map(([title, list], i) => h('details', { class: 'card', open: i === 0 }, h('summary', {}, h('h2', {}, title)), h('ul', { class: 'tips' }, list.map(t => h('li', {}, t))))),
-    h('details', { class: 'card' }, h('summary', {}, h('h2', {}, 'העקרונות המקצועיים')),
+    h('details', { class: 'card' }, h('summary', {}, h('h2', {}, 'העקרונות שעליהם העצות מבוססות')),
       SLP.principles.map(([t, d]) => h('p', {}, h('b', {}, t + '. '), d))),
     h('p', { class: 'muted' }, 'מקורות: NCAEP 2020, AFIRM, ASHA, LSHSS 2020–2021, Spector 2011, Gunn & Delafield-Butt 2016, SPARK.')));
 }
