@@ -146,8 +146,13 @@ async function loadChild(c) {
   }
 }
 // A word's picture: the parent's photo, a ready picture file, or the emoji.
+const ROT = {}; // which of a word's photos shows next (#6: 2–3 photos per word take turns)
 function wordImg(w, cls) {
-  if (w.photo) return h('img', { class: cls, src: urlForBlob(w.id + ':p:' + w.photoV, w.photo), alt: '' });
+  if (w.photo) {
+    const pics = [[w.photo, w.photoV], ...(w.more || []).map(m => [m.photo, m.v])];
+    const i = pics.length > 1 && !/thumb/.test(cls) ? (ROT[w.id] = ((ROT[w.id] ?? -1) + 1) % pics.length) : 0;
+    return h('img', { class: cls, src: urlForBlob(w.id + ':p:' + pics[i][1], pics[i][0]), alt: '' });
+  }
   if (w.img) return h('img', { class: cls + ' drawn', src: w.img, alt: '' });
   return h('div', { class: cls + ' emoji' }, w.emoji || '❔');
 }
@@ -170,7 +175,7 @@ async function createChild({ name, photo, audio, demo }) {
 const byStatus = st => words.filter(w => w.status === st);
 async function promoteIfRoom() {
   while (byStatus('active').length < S.activeMax && byStatus('queue').length) {
-    const next = byStatus('queue')[0];
+    const next = (typeof nextQueued === 'function' ? await nextQueued() : null) || byStatus('queue')[0];
     next.status = 'active'; next.streak = 0;
     await DB.putWord(next);
   }
@@ -376,12 +381,13 @@ function childEditor(c, firstRun = false) {
   const nameIn = h('input', { class: 'text-in', dir: 'rtl', lang: 'he', value: draft.name, placeholder: 'השם, אפשר עם ניקוד', autocomplete: 'off' });
   const P = photoPicker(draft);
   const close = () => overlay.remove();
+  let wasDemoNow = false;
   const save = async () => {
     draft.name = fixFinals(nameIn.value.trim());
     if (!draft.name) { alert('צריך לכתוב שם'); return; }
     if (isNew) await createChild(draft);
     else {
-      const wasDemo = c.demo;
+      const wasDemo = c.demo; wasDemoNow = !!wasDemo;
       Object.assign(c, draft); c.demo = false; await saveChildren();
       if (wasDemo) {
         // The quick try now gets a real name: it becomes her first word, like for a new child.
@@ -396,7 +402,9 @@ function childEditor(c, firstRun = false) {
       }
     }
     close();
-    if (firstRun) homeScreen(); else parentScreen();
+    const next = () => (firstRun ? homeScreen() : parentScreen());
+    if ((isNew || wasDemoNow) && typeof homeWordsWizard === 'function') return homeWordsWizard(next);
+    next();
   };
   const del = async () => {
     if (!confirm(`למחוק את הפרופיל של "${c.name}" עם כל המילים, התמונות וההתקדמות? אי אפשר לבטל.`)) return;
@@ -592,8 +600,9 @@ function nextTrial() {
       const game = G; let went = false;
       const go = () => { if (went) return; went = true; if (G === game && document.querySelector('.game')) nextTrial(); };
       const sayRight = then => (G.type === 'gap' ? playWord(T.item, then) : sayOpt(T.target, then));
-      speakRight(() => sayRight(() => setTimeout(go, 450)));
-      setTimeout(go, 8000); // never stuck if a sound does not end
+      const sayItem = G.type === 'gap' ? T.item : G.type === 'word' ? T.target : null;
+      speakRight(() => sayRight(() => (S.sayToo && sayItem && typeof sayToo === 'function' && G === game ? sayToo(sayItem, go) : setTimeout(go, 450))));
+      setTimeout(() => { if (!G || !G.holdSay) go(); }, 8000); // never stuck if a sound does not end
     } else {
       // Errorless: no ✖. She hears (and in the word game sees) what she chose, then "בוא ננסה שוב", then the prompt again.
       if (first) await T.onWrong();
@@ -789,10 +798,14 @@ function parentScreen() {
       h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
+    typeof homeWordsWizard === 'function' ? h('button', { class: 'snap', onclick: () => homeWordsWizard(parentScreen) }, h('span', { class: 'snap-icon' }, '🏠'),
+      h('span', {}, h('b', {}, 'מילים מהבית'), h('br'), h('small', {}, 'אמא, אבא ו-3–5 דברים שלה בצילום אמיתי. הן נכנסות ראשונות'))) : null,
+    typeof sayTooCard === 'function' ? sayTooCard() : null,
     h('button', { class: 'snap', onclick: () => wordEditor(null, true) },
       h('span', { class: 'snap-icon' }, '📷'),
       h('span', {}, h('b', {}, 'צלם ולמד'), h('br'), h('small', {}, 'מצלמים משהו מהבית, כותבים מה זה, מקליטים – והוא נכנס למשחק'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, `המילים של ${child.name}`), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: sharePack }, 'שיתוף מילים'), h('label', { class: 'btn' }, 'הוספת ערכה', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => importPack(e.target.files[0]) })), h('button', { class: 'btn primary', onclick: () => wordEditor(null) }, '+ מילה'))),
+      h('p', { class: 'muted' }, '⭐ = מילה אהובה: נכנסת ראשונה. אחריה נכנסות מילים עם צילום אמיתי, מילים שהילד/ה בוחר/ת הרבה בלוח, ומילים יומיומיות.'),
       h('p', { class: 'muted' }, 'עוצר מילים: רק המילים ה"פעילות" נלמדות. מילה שנלמדה (6 פעמים נכון ברצף, 3 האחרונות בלי רמז) עוברת ל"חזרה", והבאה בתור נכנסת לבד.'),
       groups),
     voicesCard(),
@@ -811,6 +824,7 @@ function parentScreen() {
       seg('מילים פעילות בכל פעם', [3, 4, 5], S.activeMax, v => set('activeMax', v)),
       seg('קול מוכן', Object.keys(VOICES), S.voice, v => set('voice', v), v => VOICES[v]),
       seg('רמז', ['full', 'soft', 'off'], S.hint || 'soft', v => set('hint', v), v => ({ full: 'מלא', soft: 'עדין', off: 'בלי' }[v])),
+      typeof sayTooSetting === 'function' ? sayTooSetting(set) : null,
       seg('מדבקות אחרי כל סבב', [true, false], S.stickers !== false, v => set('stickers', v), v => (v ? 'כן' : 'לא')),
       seg('אנימציות', ['full', 'calm', 'off'], motion(), v => set('motion', v), v => ({ full: 'מלא', calm: 'רגוע', off: 'כבוי' })[v]),
       seg('זיקוקים', [3, 5, 0], S.fireworks ?? 3, v => set('fireworks', v), v => (v ? `כל ${v} הצלחות` : 'כבוי')),
@@ -846,8 +860,9 @@ function wordRow(w) {
   const sel = h('select', { onchange: async e => { w.status = e.target.value; w.streak = 0; await DB.putWord(w); await rebalance(); parentScreen(); } },
     Object.entries(STATUS_LABEL).map(([k, v]) => h('option', { value: k, selected: k === w.status }, v)));
   return h('div', { class: 'wrow' },
+    typeof favBtn === 'function' ? favBtn(w) : null,
     thumb(w),
-    h('span', { class: 'wtext' }, w.text),
+    h('span', { class: 'wtext' }, w.text, w.more && w.more.length ? h('small', { class: 'muted' }, ` · ${w.more.length + 1} תמונות`) : null),
     h('span', { class: 'wvoice', title: w.audio ? 'הקלטה שלך' : 'קול מוכן' }, w.audio ? '🎙️' : (w.audioFile ? '🔈' : '—')),
     h('button', { class: 'icon', 'aria-label': 'להשמיע', onclick: () => playWord(w) }, '▶'),
     !w.audio && w.audioFile ? fixBtn(w.audioFile, w.text, parentScreen) : null,
@@ -893,6 +908,7 @@ function wordEditor(w, snap = false) {
   const save = async () => {
     draft.text = textIn.value.trim();
     if (!draft.text) { alert('צריך לכתוב מה בתמונה'); return; }
+    if (!draft.photo && draft.more && draft.more.length) { const m = draft.more.shift(); draft.photo = m.photo; draft.photoV = m.v; } // an extra photo becomes the main one
     if (!isNew && stripNiqqud(draft.text) !== stripNiqqud(w.text)) draft.audioFile = null; // the ready voice belongs to the old word
     if (isNew && snap && draft.status === 'queue') {
       // A photo just taken is what she cares about now: it goes in, the newest active word waits.
@@ -918,6 +934,7 @@ function wordEditor(w, snap = false) {
       h('div', { class: 'col' }, P.btn,
         draft.photo ? h('button', { class: 'btn', onclick: () => { draft.photo = null; P.draw(); } }, 'הסרת תמונה') : null,
         h('span', { class: 'muted' }, 'או אימוג׳י כשאין תמונה:'), emojiIn))),
+    typeof morePhotos === 'function' ? morePhotos(draft) : null,
     h('label', { class: 'field' }, 'מה זה (המילה)', textIn), fixLine,
     recorder(draft, () => textIn.value),
     h('div', { class: 'btns end' },
@@ -1085,8 +1102,10 @@ async function importPack(file) {
 // ---------- backup ----------
 const blobToDataUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 const dataUrlToBlob = async u => (await fetch(u)).blob();
-const enc = async o => ({ ...o, photo: o.photo ? await blobToDataUrl(o.photo) : null, audio: o.audio ? await blobToDataUrl(o.audio) : null, ...(o.staffAudio ? { staffAudio: await blobToDataUrl(o.staffAudio) } : {}) });
-const dec = async o => ({ ...o, photo: o.photo ? await dataUrlToBlob(o.photo) : null, audio: o.audio ? await dataUrlToBlob(o.audio) : null, ...(o.staffAudio ? { staffAudio: await dataUrlToBlob(o.staffAudio) } : {}) });
+const enc = async o => ({ ...o, photo: o.photo ? await blobToDataUrl(o.photo) : null, audio: o.audio ? await blobToDataUrl(o.audio) : null, ...(o.staffAudio ? { staffAudio: await blobToDataUrl(o.staffAudio) } : {}),
+  ...(o.more ? { more: await Promise.all(o.more.map(async m => ({ v: m.v, photo: await blobToDataUrl(m.photo) }))) } : {}) });
+const dec = async o => ({ ...o, photo: o.photo ? await dataUrlToBlob(o.photo) : null, audio: o.audio ? await dataUrlToBlob(o.audio) : null, ...(o.staffAudio ? { staffAudio: await dataUrlToBlob(o.staffAudio) } : {}),
+  ...(o.more ? { more: await Promise.all(o.more.map(async m => ({ v: m.v, photo: await dataUrlToBlob(m.photo) }))) } : {}) });
 
 async function exportData(share = false) {
   const out = { app: 'letters-app', v: 2, at: new Date().toISOString(), pin: PIN, children: [], words: [], kv: {} };
