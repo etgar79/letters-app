@@ -170,36 +170,256 @@ function memoryPairs() {
   }
   return out;
 }
+// Easier memory: 3 rounds that grow (2 → 3 → 4 pairs). Every round first shows all cards face up for a moment.
+// The picture card has its word under it, with the first letter in color, so the link to the letter card is visible.
+function firstColored(text) {
+  const [head, rest] = splitFirst(text);
+  return h('span', { class: 'mword', dir: 'rtl' }, h('b', { class: 'first' }, show(head)), show(rest));
+}
 function memoryGame() {
-  G = { type: 'memory', n: 1, total: 1, last: null, combo: 0 };
-  const pairs = memoryPairs().slice(0, S.options >= 4 ? 4 : 3);
-  const cards = shuffle(pairs.flatMap(w => [{ w, kind: 'letter' }, { w, kind: 'pic' }]));
-  let open = [], matched = 0, busy = false, misses = 0;
+  G = { type: 'memory', n: 0, total: 3, last: null, combo: 0 };
+  memoryRound();
+}
+function memoryRound() {
+  if (G.n >= G.total) return endScreen();
+  G.n++;
+  // Same with same: a round of picture pairs (each picture with its written word), then a round of letter pairs.
+  const words = shuffle(usableWords().slice());
+  const picRound = G.n % 2 === 1 && words.length >= 2;
+  const want = Math.min(G.n + 1, 4);
+  let items;
+  if (picRound) items = words.slice(0, Math.min(words.length, want)).map(w => ({ kind: 'pic', w, key: w.id }));
+  else {
+    const ls = shuffle((S.letters.length >= 2 ? S.letters : DEFAULTS.letters).slice());
+    items = ls.slice(0, want).map(ch => ({ kind: 'letter', ch, key: ch }));
+  }
+  const pairs = items;
+  const cards = shuffle(items.flatMap(it => [it, it]));
+  const say = it => it.kind === 'letter' ? sayLetter(it.ch) : playWord(it.w);
+  let open = [], matched = 0, busy = true;
   const els = cards.map(c => {
-    const front = c.kind === 'letter' ? h('span', { class: 'mletter' }, firstLetter(c.w.text)) : pic(c.w, 'mpic');
-    const el = h('button', { class: 'mcard', 'aria-label': 'קלף' }, h('span', { class: 'mback' }, '✿'), h('span', { class: 'mfront' }, front));
+    const front = c.kind === 'letter' ? h('span', { class: 'mletter' }, c.ch)
+      : h('span', { class: 'mpicwrap' }, pic(c.w, 'mpic'), firstColored(c.w.text));
+    const el = h('button', { class: 'mcard up', 'aria-label': 'קלף' }, h('span', { class: 'mback' }, '✿'), h('span', { class: 'mfront' }, front));
     el.addEventListener('click', () => flip(c, el));
     return el;
   });
   const flip = (c, el) => {
     if (busy || el.classList.contains('up')) return;
     el.classList.add('up');
-    if (c.kind === 'letter') sayLetter(firstLetter(c.w.text)); else playWord(c.w);
     open.push({ c, el });
-    if (open.length < 2) return;
-    const [a, b] = open; open = [];
-    if (a.c.w === b.c.w) {
-      a.el.classList.add('done'); b.el.classList.add('done');
-      matched++; setTimeout(() => chime(misses === 0), 300); goodAnswer(true);
-      if (matched === pairs.length) setTimeout(() => { if (stillHere('memory')) endScreen(); }, 1500);
+    if (open.length < 2) { say(c); return; }
+    const [x, y] = open; open = [];
+    busy = true;
+    if (x.c.key === y.c.key) {
+      x.el.classList.add('done'); y.el.classList.add('done');
+      matched++; chime(true); goodAnswer(true); cheer();
+      const after = () => speakBravo(() => {
+        busy = false;
+        if (matched === pairs.length) { const game = G; setTimeout(() => { if (G === game && stillHere('memory')) memoryRound(); }, 700); }
+      });
+      if (x.c.kind === 'pic') playWord(x.c.w, after); else { sayLetter(x.c.ch); setTimeout(after, 900); }
     } else {
-      busy = true; misses++; G.combo = 0;
-      setTimeout(() => { a.el.classList.remove('up'); b.el.classList.remove('up'); busy = false; }, 1300);
+      G.combo = 0;
+      say(c);
+      setTimeout(() => { x.el.classList.remove('up'); y.el.classList.remove('up'); busy = false; }, 1800);
     }
   };
   screen(h('section', { class: 'game memory' },
-    topbar(1, 1),
+    topbar(G.n, G.total),
     h('div', { class: 'mgrid n' + cards.length }, els)));
+  // Look first: all cards open for a few seconds, then they turn over.
+  setTimeout(() => { if (!stillHere('memory')) return; els.forEach(e => e.classList.remove('up')); busy = false; }, 1500 + pairs.length * 900);
+}
+
+// ========== 5. feed the hedgehog ==========
+// A hungry hedgehog asks for a letter; she taps the right letter-cookie and it is eaten.
+function feedGame() {
+  G = { type: 'feed', n: 0, total: S.trials, last: null, combo: 0 };
+  feedRound();
+}
+function feedRound() {
+  if (G.n >= G.total) return endScreen();
+  G.n++;
+  const pool = S.letters.filter(c => SYL_BASE.includes(c));
+  const use = pool.length >= 2 ? pool : DEFAULTS.letters;
+  const target = pickWeighted(use, ch => letterStreak[ch] || 0);
+  G.last = target;
+  const opts = [target];
+  for (const c of shuffle(use.filter(x => x !== target)).concat(shuffle(SYL_BASE.split('')))) {
+    if (opts.length >= Math.min(S.options, 4)) break;
+    if (!opts.includes(c) && opts.every(o => !looksAlike(o, c))) opts.push(c);
+  }
+  let first = true, locked = false, done = false;
+  const hint0 = startHint(letterStreak[target] || 0);
+  const face = h('span', { class: 'friend-face' }, '🦔');
+  const friend = h('button', { class: 'friend', 'aria-label': 'להשמיע שוב', onclick: () => sayLetter(target) }, face, h('span', { class: 'friend-ask' }, '🔊'));
+  const cookies = shuffle(opts).map(ch => {
+    const b = h('button', { class: 'cookie' + (ch === target && hint0 ? ' hint-1' : ''), dir: 'rtl' }, ch);
+    b.addEventListener('click', async () => {
+      if (done || locked) return;
+      if (ch === target) {
+        done = true;
+        const fr = friend.getBoundingClientRect(), br = b.getBoundingClientRect();
+        b.style.transform = `translate(${fr.left + fr.width / 2 - (br.left + br.width / 2)}px, ${fr.top + fr.height / 2 - (br.top + br.height / 2)}px) scale(.2)`;
+        b.classList.add('eaten');
+        setTimeout(() => face.classList.add('munch'), 350);
+        chime(first); goodAnswer(first); cheer();
+        letterStreak[target] = first ? (letterStreak[target] || 0) + 1 : Math.min(letterStreak[target] || 0, 2);
+        await saveProgress();
+        const game = G; let went = false;
+        const go = () => { if (went) return; went = true; if (G === game && stillHere('feed')) feedRound(); };
+        sayLetter(target); setTimeout(() => speakBravo(() => setTimeout(go, 400)), 900);
+        setTimeout(go, 7000);
+      } else {
+        first = false; G.combo = 0; locked = true;
+        b.classList.add('wobble'); setTimeout(() => b.classList.remove('wobble'), 500);
+        cookies.forEach(x => x.classList.toggle('hint-2', x.textContent === target));
+        const L = letterOf(ch);
+        play(recSrc('letter:' + ch) || vpath(L.audio), L.name, () => speakTryAgain(() => { locked = false; sayLetter(target); }));
+        setTimeout(() => { locked = false; }, 8000);
+      }
+    });
+    return b;
+  });
+  screen(h('section', { class: 'game feed' }, topbar(G.n, G.total), h('div', { class: 'prompt' }, friend), h('div', { class: 'choices' }, cookies)));
+  setTimeout(() => sayLetter(target), 350);
+}
+
+// ========== 6. sort into baskets ==========
+// Two baskets, one letter each. A picture comes up; she taps the basket of the letter the word starts with.
+function sortGroups() {
+  const by = {};
+  for (const w of usableWords()) { const ch = firstLetter(w.text); if (SYL_BASE.includes(ch)) (by[ch] = by[ch] || []).push(w); }
+  return Object.entries(by).sort((x, y) => y[1].length - x[1].length);
+}
+function sortGame() {
+  const groups = sortGroups();
+  const two = shuffle(groups.slice(0, 4)).slice(0, 2);
+  const items = shuffle(two.flatMap(([, ws]) => ws)).slice(0, 6);
+  G = { type: 'sort', n: 0, total: items.length, last: null, combo: 0 };
+  let first = true, locked = false;
+  const baskets = two.map(([ch]) => {
+    const inside = h('span', { class: 'basket-in' });
+    const el = h('button', { class: 'basket', dir: 'rtl' }, h('span', { class: 'basket-letter' }, ch), h('span', { class: 'basket-icon' }, '🧺'), inside);
+    el.addEventListener('click', () => drop(ch, el, inside));
+    return el;
+  });
+  const stage = h('div', { class: 'sort-stage' });
+  const dotsWrap = h('div', { class: 'dots', 'aria-hidden': 'true' });
+  const drawDots = () => dotsWrap.replaceChildren(...items.map((_, i) => h('span', { class: i < G.n ? 'dot done' : i === G.n ? 'dot now' : 'dot' })));
+  let cur = null;
+  const next = () => {
+    if (G.n >= items.length) return endScreen();
+    cur = items[G.n]; first = true; drawDots();
+    const want = firstLetter(cur.text);
+    baskets.forEach(b => b.classList.toggle('hint-1', startHint(cur.sortStreak || 0) > 0 && b.querySelector('.basket-letter').textContent === want));
+    stage.replaceChildren(h('div', { class: 'sort-card' }, pic(cur, 'picture small'),
+      h('button', { class: 'speaker', 'aria-label': 'להשמיע שוב', onclick: () => playWord(cur) }, '🔊')));
+    setTimeout(() => playWord(cur), 300);
+  };
+  const drop = async (ch, el, inside) => {
+    if (locked || !cur) return;
+    const want = firstLetter(cur.text);
+    if (ch === want) {
+      locked = true;
+      inside.append(cur.photo ? h('img', { class: 'mini', src: urlForBlob(cur.id + ':p:' + cur.photoV, cur.photo), alt: '' }) : h('span', { class: 'mini emoji' }, cur.emoji || '❔'));
+      stage.replaceChildren();
+      chime(first); goodAnswer(first);
+      cur.sortStreak = first ? (cur.sortStreak || 0) + 1 : Math.min(cur.sortStreak || 0, 2);
+      await DB.putWord(cur);
+      sayLetter(ch);
+      G.n++;
+      const game = G;
+      setTimeout(() => { locked = false; if (G === game && stillHere('sort')) next(); }, 1600);
+    } else {
+      first = false; G.combo = 0; locked = true;
+      el.classList.add('wobble'); setTimeout(() => el.classList.remove('wobble'), 500);
+      baskets.forEach(b => b.classList.toggle('hint-2', b.querySelector('.basket-letter').textContent === want));
+      sayLetter(ch); setTimeout(() => speakTryAgain(() => { locked = false; playWord(cur); }), 1100);
+      setTimeout(() => { locked = false; }, 8000);
+    }
+  };
+  screen(h('section', { class: 'game sort' },
+    h('div', { class: 'topbar' }, h('button', { class: 'home-btn', 'aria-label': 'בית', onclick: homeScreen }, '🏠'), dotsWrap),
+    stage, h('div', { class: 'baskets' }, baskets)));
+  next();
+}
+
+// ========== 7. trace with a finger ==========
+// A big pale letter; she paints over it with her finger. When most of it is covered, it lights up.
+function traceGame() {
+  G = { type: 'trace', n: 0, total: Math.min(S.trials, 4), last: null, combo: 0 };
+  traceRound();
+}
+function traceRound() {
+  if (G.n >= G.total) return endScreen();
+  G.n++;
+  const pool = S.letters.length ? S.letters : DEFAULTS.letters;
+  const target = pickWeighted(pool, ch => letterStreak['trace:' + ch] || 0);
+  G.last = target;
+  const size = Math.round(Math.min(innerWidth * 0.8, innerHeight * 0.62, 520));
+  const dpr = window.devicePixelRatio || 1;
+  const cv = h('canvas', { class: 'trace-canvas', width: size * dpr, height: size * dpr, style: `width:${size}px;height:${size}px` });
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const font = `700 ${Math.round(size * 0.78)}px "Segoe UI", Arial, sans-serif`;
+  const drawGuide = color => { ctx.save(); ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(target, size / 2, size * 0.54); ctx.restore(); };
+  // Points inside the letter (from an off-screen copy) are what she needs to cover.
+  const off = document.createElement('canvas'); off.width = size; off.height = size;
+  const octx = off.getContext('2d'); octx.font = font; octx.textAlign = 'center'; octx.textBaseline = 'middle'; octx.fillText(target, size / 2, size * 0.54);
+  const data = octx.getImageData(0, 0, size, size).data, pts = [], step = Math.max(6, Math.round(size / 60));
+  for (let y = 0; y < size; y += step) for (let x = 0; x < size; x += step) if (data[(y * size + x) * 4 + 3] > 128) pts.push({ x, y, hit: false });
+  const brush = size * 0.085;
+  let painting = false, last = null, done = false;
+  const reset = () => { ctx.clearRect(0, 0, size, size); drawGuide('#e9dfcf'); pts.forEach(p => { p.hit = false; }); };
+  const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * (size / r.width), y: (e.clientY - r.top) * (size / r.height) }; };
+  const paint = p => {
+    ctx.strokeStyle = '#4f9d93'; ctx.lineWidth = brush; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo((last || p).x, (last || p).y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p;
+    for (const q of pts) if (!q.hit && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < (brush * 0.75) ** 2) q.hit = true;
+  };
+  const check = async () => {
+    if (done || !pts.length) return;
+    if (pts.filter(q => q.hit).length / pts.length < 0.72) return;
+    done = true;
+    ctx.clearRect(0, 0, size, size); drawGuide('#7cc49a');
+    chime(true); goodAnswer(true); cheer();
+    const k = 'trace:' + target; letterStreak[k] = (letterStreak[k] || 0) + 1; await saveProgress();
+    const game = G;
+    sayLetter(target); setTimeout(() => speakBravo(() => setTimeout(() => { if (G === game && stillHere('trace')) traceRound(); }, 500)), 900);
+  };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); painting = true; last = null; paint(at(e)); });
+  cv.addEventListener('pointermove', e => { if (painting) paint(at(e)); });
+  ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { painting = false; last = null; check(); }));
+  reset();
+  screen(h('section', { class: 'game trace' }, topbar(G.n, G.total),
+    h('div', { class: 'trace-wrap' }, cv),
+    h('div', { class: 'btns center' },
+      h('button', { class: 'speaker', 'aria-label': 'להשמיע', onclick: () => sayLetter(target) }, '🔊'),
+      h('button', { class: 'speaker', 'aria-label': 'מחדש', onclick: () => { done = false; reset(); } }, '↺'))));
+  setTimeout(() => sayLetter(target), 350);
+}
+
+// ========== 8. free play: the letter board ==========
+// No questions. Every letter she touches jumps and says its name, then a word that starts with it.
+function boardGame() {
+  G = { type: 'board' };
+  const pics = h('div', { class: 'board-pic' });
+  const keys = SYL_BASE.split('').map(ch => {
+    const b = h('button', { class: 'bkey', dir: 'rtl' }, ch);
+    b.addEventListener('click', () => {
+      b.classList.remove('jump'); void b.offsetWidth; b.classList.add('jump');
+      const w = shuffle(usableWords().filter(x => firstLetter(x.text) === ch))[0];
+      const L = letterOf(ch);
+      pics.replaceChildren(w ? h('div', { class: 'board-card' }, pic(w, 'board-img'), firstColored(w.text)) : h('div', { class: 'board-card' }, h('span', { class: 'board-big' }, ch)));
+      play(recSrc('letter:' + ch) || vpath(L.audio), L.name, () => { if (w) setTimeout(() => playWord(w), 200); });
+    });
+    return b;
+  });
+  screen(h('section', { class: 'game board' },
+    h('div', { class: 'topbar' }, h('button', { class: 'home-btn', 'aria-label': 'בית', onclick: homeScreen }, '🏠'), h('span')),
+    pics, h('div', { class: 'board-keys', dir: 'rtl' }, keys)));
 }
 
 // ========== 4. sticker album ==========
@@ -264,5 +484,9 @@ async function albumScreen() {
 Object.assign(GAMES, {
   build: { icon: '🧱', label: 'בּוֹנִים מִלָּה', name: 'בונים מילה', ok: () => buildWords().length >= 1, start: buildGame },
   bubbles: { icon: '🫧', label: 'בּוּעוֹת', name: 'בועות', ok: () => true, start: bubblesGame },
-  memory: { icon: '🃏', label: 'זִכָּרוֹן', name: 'זיכרון', ok: () => memoryPairs().length >= 2, start: memoryGame },
+  memory: { icon: '🃏', label: 'זִכָּרוֹן', name: 'זיכרון', ok: () => true, start: memoryGame },
+  feed: { icon: '🦔', label: 'הַקִּפּוֹד הָרָעֵב', name: 'להאכיל את הקיפוד', ok: () => true, start: feedGame },
+  sort: { icon: '🧺', label: 'מִיּוּן לְסַלִּים', name: 'מיון לסלים', ok: () => sortGroups().length >= 2, start: sortGame },
+  trace: { icon: '✏️', label: 'כְּתִיבָה', name: 'כתיבה באצבע', ok: () => true, start: traceGame },
+  board: { icon: '🎹', label: 'לוּחַ אוֹתִיּוֹת', name: 'לוח אותיות חופשי', ok: () => true, start: boardGame },
 });

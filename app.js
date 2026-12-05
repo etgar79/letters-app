@@ -2,7 +2,7 @@
 // Letters app: calm, predictable, errorless. All data stays on this device.
 
 const $app = document.getElementById('app');
-const DEFAULTS = { options: 4, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'soft', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory'] };
+const DEFAULTS = { options: 4, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'soft', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board'] };
 const MASTERED = 6;         // first-try correct answers in a row: 3 with a hint that fades, then 3 with no hint
 let S = null;               // settings
 let letterStreak = {};      // progress per letter
@@ -115,6 +115,7 @@ async function loadChild(c) {
   S = Object.assign({}, DEFAULTS, (await DB.get('settings:' + c.id)) || {});
   // New games show up once for children made before them; after that the parent's choice stays.
   if (!S.games2) { S.games = [...new Set([...(S.games || []), 'build', 'bubbles', 'memory'])]; S.games2 = true; await DB.set('settings:' + c.id, S); }
+  if (!S.games3) { S.games = [...new Set([...(S.games || []), 'feed', 'sort', 'trace', 'board'])]; S.games3 = true; await DB.set('settings:' + c.id, S); }
   letterStreak = (await DB.get('letterStreak:' + c.id)) || {};
   words = (await DB.allWords()).filter(w => w.childId === c.id);
   words.sort((a, b) => a.order - b.order);
