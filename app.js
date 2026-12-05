@@ -802,6 +802,7 @@ function parentScreen() {
       h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
+    typeof pairCard === 'function' ? pairCard() : null,
     typeof routinesCard === 'function' ? routinesCard() : null,
     typeof aacEditor === 'function' ? h('button', { class: 'snap', onclick: aacEditor }, h('span', { class: 'snap-icon' }, '🗣'),
       h('span', {}, h('b', {}, 'לוח תקשורת'), h('br'), h('small', {}, 'מילים קבועות במקום קבוע, משפטים, הקלטה בקול שלך ומצב הדגמה'))) : null,

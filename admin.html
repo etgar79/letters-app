@@ -152,6 +152,7 @@
           box.select();
         } catch (e) { alert(e.message); }
       })), linkOut);
+    if (u.devices) p.append(el('div', { className: 'row', style: 'margin-top:8px' }, btn(`ניתוק כל המכשירים המצומדים (${u.devices})`, () => act(() => call(`/api/admin/users/${u.id}/devices`, 'POST')))));
     if (!self) p.append(el('h3', { textContent: 'מחיקה' }), el('div', { className: 'row' }, btn('מחיקת המשתמש…', () => confirmDelete(u), 'btn small danger')));
     return p;
   }
@@ -172,6 +173,7 @@
     if (s.kits) items.push(`${s.kits} ערכות ששלח כאיש צוות`);
     if (s.families) items.push(`ניתוק מ-${s.families} משפחות`);
     if (s.staff_links) items.push(`ניתוק מ-${s.staff_links} אנשי צוות`);
+    if (s.devices) items.push(`ניתוק ${s.devices} מכשירים מצומדים`);
     dlg.replaceChildren(
       el('h2', { textContent: 'למחוק את המשתמש?' }),
       el('p', { className: 'em', textContent: s.email }),
@@ -192,6 +194,7 @@
       const meta = [`נרשם ${fmt(u.created_at)}`, `פעילות אחרונה ${fmt(u.last_seen)}`];
       if (u.staff_name) meta.unshift(`${u.staff_name}${u.staff_org ? ' · ' + u.staff_org : ''}`);
       if (String(u.role).startsWith('staff')) meta.push(`${u.families} משפחות`);
+      if (u.devices) meta.push(`${u.devices} מכשירים מצומדים`);
       if (u.id === me) meta.push('זה אתה');
       d.append(el('summary', {}, el('span', { className: 'em', textContent: u.email }),
         el('span', { className: 'row' }, ...tags(u).map(([t, c]) => el('span', { className: 'tag ' + c, textContent: t }))),
@@ -263,7 +266,7 @@
     }, 'btn small primary');
     $('invite-panel').replaceChildren(el('div', { className: 'row', style: 'margin-top:10px' }, email, role, go), staffBox, err, out);
   }
-  ACTIONS.invite = 'הזמנה';
+  ACTIONS.invite = 'הזמנה'; ACTIONS.devices_off = 'ניתוק מכשירים';
   invitePanel();
   $('q').oninput = render;
   load();
