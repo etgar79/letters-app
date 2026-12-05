@@ -1,7 +1,7 @@
 'use strict';
 // Parent account (only when FEATURES.accounts is on). Only the parent's email reaches the server; child data stays on the device.
 // Cloud backup of the parent's recordings / photos is opt-in, each behind its own switch with a consent screen (Etgar, 05.12.2026).
-const TERMS_VERSION = 'terms-2026-12-05-draft2';      // must match server.py
+const TERMS_VERSION = 'terms-2026-12-05-draft3';      // must match server.py
 const BACKUP_TEXT_VERSION = 'backup-2026-12-05-v1';   // must match server.py; bump when the consent text below changes
 const ACC = {
   get token() { return localStorage.getItem('acc-token'); },
@@ -98,7 +98,7 @@ function accountCard() {
       h('div', { class: 'btns' },
         ACC.me.admin ? h('a', { class: 'btn primary', href: 'admin.html' }, 'ניהול משתמשים') : null,
         h('button', { class: 'btn', onclick: async () => {
-          if (!(await confirmBox('למחוק את כל הגיבויים שלי מהענן?', 'כל ההקלטות והתמונות שגובו יימחקו מהשרת לתמיד, ושני המתגים ייכבו. מה שבמכשיר הזה נשאר.', 'למחוק הכל מהענן'))) return;
+          if (!(await confirmBox('למחוק את כל הגיבויים שלי מהענן?', 'כל ההקלטות והתמונות שגובו יימחקו מהשרת לתמיד, ושני המתגים ייכבו. גם טאבלטים מחוברים ינותקו, והתוכן ששמרנו בשבילם יימחק. מה שבמכשירים נשאר.', 'למחוק הכל מהענן'))) return;
           try { ACC.me.backups = (await api('/api/sync/all', 'DELETE')).backups; alert('נמחק. בענן לא נשאר גיבוי.'); } catch (e) { alert(e.message); }
           parentScreen();
         } }, 'מחק את כל הגיבויים שלי מהענן'),
@@ -129,24 +129,32 @@ const authHdr = () => ({ Authorization: 'Bearer ' + ACC.token });
 const putBlob = (kind, key, blob, ver) => fetch(syncUrl(kind, key), { method: 'PUT', headers: { 'Content-Type': (blob.type || '').split(';')[0], 'X-Ver': ver || '', ...authHdr() }, body: blob }).catch(() => { /* next sync */ });
 
 async function uploadRecording(key, blob) {
-  if (!backupOn('recordings') || !/^(syl|letter|w|ui):/.test(key)) return;
+  if (!backupOn('recordings') || !/^(syl|letter|w|ui|aac):/.test(key)) return;
   await putBlob('recordings', key, blob);
 }
 async function syncRecordings() {
   if (!backupOn('recordings')) return;
   try {
     const { recordings } = await api('/api/sync/recordings');
-    const remote = new Set(recordings.map(r => r.key));
+    const remote = new Set(recordings.map(r => r.key)), rv = new Map(recordings.map(r => [r.key, r.ver]));
     for (const [k, b] of Object.entries(REC)) if (!remote.has(k)) await uploadRecording(k, b);
+    // The parent's voice on a word ('wa:<word id>') and on a routine step ('ra:<step id>'), so a paired tablet gets it too.
+    for (const [k, o] of await voiceItems()) if (o.audio && rv.get(k) !== String(o.audioV || '')) await putBlob('recordings', k, o.audio, String(o.audioV || ''));
     let got = 0;
-    for (const r of recordings) if (!REC[r.key]) {
+    for (const r of recordings) if (!REC[r.key] && !/^(wa|ra):/.test(r.key)) {
       const res = await fetch(syncUrl('recordings', r.key), { headers: authHdr() });
       if (res.ok) { REC[r.key] = await res.blob(); RECV[r.key] = uid(); got++; }
     }
     if (got) await DB.set('recs', REC);
   } catch (e) { /* offline: next time */ }
 }
-// Photos live on the word ('w:<id>') or the child profile ('c:<id>'); photoV is the version, so only changed photos go up.
+async function voiceItems() {
+  const out = (await DB.allWords()).map(w => ['wa:' + w.id, w]);
+  for (const c of children) for (const r of (await DB.get('routines:' + c.id)) || []) for (const s of r.steps) out.push(['ra:' + s.id, s]);
+  return out;
+}
+// Photos live on the word ('w:<id>'), the child profile ('c:<id>') or a routine step ('r:<id>', upload only);
+// photoV is the version, so only changed photos go up.
 async function syncPhotos() {
   if (!backupOn('photos')) return;
   try {
@@ -155,6 +163,8 @@ async function syncPhotos() {
     const all = await DB.allWords();
     const items = [...all.map(w => ['w:' + w.id, w]), ...children.map(c => ['c:' + c.id, c])];
     for (const [k, o] of items) if (o.photo && remote.get(k) !== String(o.photoV || '')) await putBlob('photos', k, o.photo, String(o.photoV || ''));
+    for (const c of children) for (const r of (await DB.get('routines:' + c.id)) || []) for (const s of r.steps)
+      if (s.photo && remote.get('r:' + s.id) !== String(s.photoV || '')) await putBlob('photos', 'r:' + s.id, s.photo, String(s.photoV || ''));
     let kids = false;
     for (const [k, o] of items) if (!o.photo && remote.has(k)) {
       const res = await fetch(syncUrl('photos', k), { headers: authHdr() });
@@ -165,7 +175,7 @@ async function syncPhotos() {
     if (kids) await saveChildren();
   } catch (e) { /* offline: next time */ }
 }
-function syncBackups() { syncRecordings(); syncPhotos(); }
+function syncBackups() { syncRecordings(); syncPhotos(); typeof pushContent === 'function' && pushContent(); }
 // A changed word or profile photo goes up a few seconds later (only if the photos switch is on).
 let _bkT = null;
 DB.onChange = () => { if (!backupOn('photos')) return; clearTimeout(_bkT); _bkT = setTimeout(syncPhotos, 4000); };
