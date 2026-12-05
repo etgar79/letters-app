@@ -26,7 +26,7 @@ function accountCard() {
   }
   const email = h('input', { type: 'email', dir: 'ltr', autocomplete: 'email', placeholder: 'name@example.com', class: 'acc-in' });
   const pw = h('input', { type: 'password', dir: 'ltr', autocomplete: 'current-password', placeholder: 'סיסמה (8 תווים לפחות)', class: 'acc-in' });
-  const msg = h('p', { class: 'muted' }, 'החשבון שומר רק את המייל שלך. המילים, התמונות וההתקדמות של הילד/ה נשארים במכשיר.');
+  const msg = h('p', { class: 'muted' }, 'מה נשמר אצלנו: המייל שלך ומספרי התקדמות בלבד (אילו אותיות ומילים, וכמה הצליחו). תמונות והקלטות לא נשמרות אצלנו: הן עוברות ישירות מהטלפון שלך לטבלט של הילד/ה ונמחקות מהשרת מיד כשהגיעו. כל השאר נשאר במכשיר.');
   const go = async kind => {
     try { ACC.token = (await api('/api/' + kind, 'POST', { email: email.value, password: pw.value })).token; pw.value = ''; await accountRefresh(); parentScreen(); }
     catch (e) { msg.textContent = e.message; }
