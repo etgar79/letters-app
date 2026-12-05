@@ -72,9 +72,10 @@ function buildRound() {
       chime(first); goodAnswer(first);
       w.buildStreak = first ? (w.buildStreak || 0) + 1 : Math.min(w.buildStreak || 0, 2);
       await DB.putWord(w);
-      setTimeout(() => playWord(w), 500);
+      cheer();
+      setTimeout(() => playWord(w, () => speakBravo()), 500);
       const game = G;
-      setTimeout(() => { if (G === game && stillHere('build')) buildRound(); }, 2600);
+      setTimeout(() => { if (G === game && stillHere('build')) buildRound(); }, 3600);
     } else {
       first = false; mistakes++;
       b.classList.add('wobble'); setTimeout(() => b.classList.remove('wobble'), 500);

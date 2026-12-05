@@ -76,9 +76,9 @@ function vpath(p) {
 }
 const recSrc = key => (REC[key] ? urlForBlob('rec:' + key + ':' + (RECV[key] || 0), REC[key]) : null);
 const playLetter = l => play(recSrc('letter:' + l.ch) || vpath(l.audio), l.name);
-function playWord(w) {
-  if (w.audio) return play(urlForBlob(w.id + ':a:' + w.audioV, w.audio), w.text);
-  play(vpath(w.audioFile), w.text);
+function playWord(w, then) {
+  if (w.audio) return play(urlForBlob(w.id + ':a:' + w.audioV, w.audio), w.text, then);
+  play(vpath(w.audioFile), w.text, then);
 }
 let actx;
 function chime(big) {
@@ -441,7 +441,7 @@ function gapTrial() {
 const sylKey = k => 'syl:' + k;
 const sylParts = k => k.split('|');
 const sylShown = k => { const [ch, v] = sylParts(k); return sylText(ch, v); };
-function playSyl(k) { const [ch, v] = sylParts(k); play(recSrc(sylKey(k)) || vpath(sylAudio(ch, v)), sylText(ch, v)); }
+function playSyl(k, then) { const [ch, v] = sylParts(k); play(recSrc(sylKey(k)) || vpath(sylAudio(ch, v)), sylText(ch, v), then); }
 function sylPool() {
   const ls = S.letters.filter(c => SYL_BASE.includes(c));
   const vs = S.vowels && S.vowels.length ? S.vowels : ['a'];
@@ -484,22 +484,45 @@ function nextTrial() {
     if (right && hint) b.classList.add('hint-' + hint);
     if (!right && hint === 3) b.classList.add('dim');
   });
+  // Say any option out loud: the word she chose, the letter, or the syllable.
+  const sayOpt = (o, then) => {
+    if (G.type === 'word') return playWord(o, then);
+    if (G.type === 'syl') return playSyl(o, then);
+    const L = LETTERS.find(l => l.ch === o);
+    return play(recSrc('letter:' + o) || vpath(L.audio), L.name, then);
+  };
+  let locked = false; // while the feedback is speaking, taps wait
   choices.forEach((b, i) => b.addEventListener('click', async () => {
-    if (done) return;
-    if (T.options[i] === T.target) {
+    if (done || locked) return;
+    const o = T.options[i];
+    if (o === T.target) {
       done = true;
       b.classList.add('right');
       chime(first && hint === 0);
       if (first) G.combo = (G.combo || 0) + 1;
       if (first && S.fireworks && G.combo % S.fireworks === 0 && G.n < S.trials) fireworks(1600);
       await T.onRight(first);
-      const game = G;
-      setTimeout(() => { if (G === game && document.querySelector('.game')) nextTrial(); }, 1300); // not if she already left
+      // "אבא – כל הכבוד!": the word again, then praise (also after a mistake), and a big ⭐ on the screen.
+      cheer();
+      const game = G; let went = false;
+      const go = () => { if (went) return; went = true; if (G === game && document.querySelector('.game')) nextTrial(); };
+      const sayRight = then => (G.type === 'gap' ? playWord(T.item, then) : sayOpt(T.target, then));
+      sayRight(() => speakBravo(() => setTimeout(go, 450)));
+      setTimeout(go, 8000); // never stuck if a sound does not end
     } else {
-      // Errorless: no ✖ and no failure sound. The hint comes back and the prompt is heard again.
+      // Errorless: no ✖. She hears (and in the word game sees) what she chose, then "בוא ננסה שוב", then the prompt again.
       if (first) await T.onWrong();
       first = false; hint = mode === 'full' ? 3 : 2; applyHint(); G.combo = 0;
-      speakAgain(() => setTimeout(T.say, 250));
+      locked = true;
+      const peek = G.type === 'word' ? h('div', { class: 'peek' },
+        o.photo ? h('img', { src: urlForBlob(o.id + ':p:' + o.photoV, o.photo), alt: '' }) : h('span', { class: 'peek-emoji' }, o.emoji || '❔'),
+        h('span', { class: 'peek-word' }, show(o.text))) : null;
+      if (peek) b.append(peek);
+      b.classList.add('chosen');
+      const release = () => { if (!locked) return; locked = false; if (peek) peek.remove(); b.classList.remove('chosen'); };
+      const t0 = Date.now(); // the picture stays at least 2 s, also with the sound off
+      sayOpt(o, () => speakTryAgain(() => setTimeout(() => { release(); setTimeout(T.say, 250); }, Math.max(0, 2000 - (Date.now() - t0)))));
+      setTimeout(release, 9000);
     }
   }));
   applyHint();
@@ -522,6 +545,14 @@ function endScreen() {
   speakDone();
   fireworks(2600);
   if (typeof stickerReward === 'function') stickerReward($app.querySelector('.end'));
+}
+function speakTryAgain(then) { play(recSrc('ui:tryagain') || vpath('ui/tryagain.mp3'), 'בוא ננסה שוב', then); }
+function speakBravo(then) { play(recSrc('ui:bravo') || vpath('ui/bravo.mp3'), 'כל הכבוד!', then); }
+// A big star and "כל הכבוד!" in the middle of the screen for a moment.
+function cheer() {
+  const el = h('div', { class: 'cheer', 'aria-hidden': 'true' }, h('span', { class: 'cheer-star' }, '⭐'), h('span', { class: 'cheer-text' }, show('כָּל הַכָּבוֹד!')));
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1700);
 }
 function speakAgain(then) { play(recSrc('ui:again') || vpath('ui/again.mp3'), 'ננסה שוב', then); }
 
@@ -755,7 +786,10 @@ function wordEditor(w, snap = false) {
 
 // ---------- the parent's own voice for letters and phrases ----------
 // Any ready voice that does not sound right can be replaced by the parent's recording. It is used for every child.
-const PHRASES = [{ key: 'ui:done', label: 'סיימנו! כל הכבוד!', file: 'ui/done.mp3' }, { key: 'ui:again', label: 'ננסה שוב', file: 'ui/again.mp3' }];
+const PHRASES = [{ key: 'ui:bravo', label: 'כל הכבוד!', file: 'ui/bravo.mp3', say: () => speakBravo() },
+  { key: 'ui:tryagain', label: 'בוא ננסה שוב', file: 'ui/tryagain.mp3', say: () => speakTryAgain() },
+  { key: 'ui:done', label: 'סיימנו! כל הכבוד!', file: 'ui/done.mp3', say: () => speakDone() },
+  { key: 'ui:again', label: 'ננסה שוב (בבניית מילה)', file: 'ui/again.mp3', say: () => speakAgain() }];
 
 // "לא נשמע טוב?" (parent only): up to 4 finished versions of a ready voice; the parent picks one and the child
 // hears only that one. Nothing is generated on the device: the versions were made in advance (tools/make_voice.py).
@@ -834,7 +868,7 @@ function voicesCard() {
   const toggle = h('button', { class: 'btn', onclick: () => { body.hidden = !body.hidden; toggle.textContent = body.hidden ? 'פתיחה' : 'סגירה'; } }, 'פתיחה');
   body.append(
     h('h3', {}, 'משפטים'),
-    ...PHRASES.map(p => voiceRow(p.key, null, p.label, p.key === 'ui:again' ? () => speakAgain() : speakDone, p.file)),
+    ...PHRASES.map(p => voiceRow(p.key, null, p.label, p.say, p.file)),
     h('h3', {}, 'שמות האותיות'),
     ...LETTERS.map(l => voiceRow('letter:' + l.ch, l.ch, l.name, () => playLetter(l), l.audio)),
     h('h3', {}, 'הברות (התנועות שנבחרו בהגדרות)'),
