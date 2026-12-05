@@ -607,3 +607,30 @@ html[data-motion=full] .end-friend { animation: nv-hop1 1s var(--ease) 3; }
 .wb-card { border: 0; background: var(--card); box-shadow: 0 5px 0 var(--edge); }
 .wb-img.emoji, .wb-big-img.emoji { background: #F1F7F2; }
 .wb-img.emoji img.fl, .wb-big-img.emoji img.fl, .mpic.emoji img.fl, .board-img.emoji img.fl { width: 72%; height: 72%; }
+
+/* today's schedule: first → then → done (speech-therapist review #1) */
+.today { display: flex; gap: min(3vw, 28px); justify-content: center; align-items: flex-end; flex-wrap: nowrap; max-width: 1000px; width: 100%; }
+.today-step { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 0 1 220px; min-width: 0; position: relative; }
+.today-step + .today-step::before { content: ''; position: absolute; top: 58%; inset-inline-end: calc(100% + min(3vw, 28px) * .15); width: min(2.4vw, 22px); height: 6px; border-radius: 3px; background: #C9DECF; }
+.today-when { font-size: min(5.2vw, 3.6vh, 28px); font-weight: 600; color: var(--muted); }
+.today .big-choice { width: 100%; position: relative; }
+.today .big-choice .big-icon { font-size: min(11vw, 9vh, 84px); }
+.today .big-label { font-size: min(4.6vw, 3.4vh, 26px); }
+.today .big-choice.next { box-shadow: 0 6px 0 var(--edge), 0 0 0 7px rgba(255, 214, 107, .55); }
+html[data-motion=full] .today .big-choice.next { animation: next-glow 2.6s ease-in-out infinite; }
+@keyframes next-glow { 50% { box-shadow: 0 6px 0 var(--edge), 0 0 0 12px rgba(255, 214, 107, .35); } }
+.today .big-choice.done { opacity: .72; }
+.today-check { position: absolute; top: 8px; inset-inline-start: 8px; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 22px; }
+.today-end { cursor: default; background: #FFFBEA; }
+.today-end:not(.lit) .icon-badge { filter: grayscale(1); opacity: .45; }
+.today-end.lit { box-shadow: 0 6px 0 #EBD9A0, 0 0 0 8px rgba(255, 214, 107, .5); }
+@media (max-width: 640px) {
+  .home .today { flex-direction: column; align-items: center; gap: 10px; padding-bottom: 6vh; }
+  .today-step { flex-direction: row; width: 100%; max-width: 360px; flex: none; gap: 12px; }
+  .today-step + .today-step::before { display: none; }
+  .today-when { width: 34%; text-align: start; font-size: 5vw; }
+  .today .big-choice { flex-direction: row; aspect-ratio: auto; height: 17vh; justify-content: flex-start; gap: 12px; padding: 0 14px; border-radius: 26px 26px 26px 10px; }
+  .today .big-choice .icon-badge { width: auto; height: 78%; }
+  .today .big-choice .big-icon { font-size: 10vw; }
+  .today .big-label { font-size: 5.4vw; }
+}

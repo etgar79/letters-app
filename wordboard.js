@@ -36,24 +36,40 @@ async function speechSpan(src) {
   return span;
 }
 // Letters (with their niqqud marks) grouped by sound.
+// Syllables, not letters (speech-therapist review #3): "יָ-עֵל" lights up in 2 parts. A letter with its own vowel starts a syllable;
+// a letter with no vowel (reading vowel ו/י/ה/א, closing letter, silent shva) joins the syllable before it. Shva at the start or after
+// another shva is voiced and starts one. וֹ/וּ after a vowel-less letter carry that letter's vowel. Without niqqud: the old sound grouping.
+const VOWEL = /[ֱ-ׇֻ]/, SHVA = 'ְ';
 function soundGroups(text) {
   const shown = show(text), clusters = [];
   for (const c of shown) {
     if (/[֑-ׇ]/.test(c) && clusters.length) clusters[clusters.length - 1].t += c;
     else clusters.push({ t: c });
   }
+  const hasNiqqud = VOWEL.test(shown);
   let g = -1;
   clusters.forEach((c, i) => {
     const base = c.t[0], prev = clusters[i - 1], next = clusters[i + 1];
     const wordStart = !prev || prev.t === ' ', wordEnd = !next || next.t === ' ';
-    const marks = c.t.slice(1).replace(/[ּׁׂ]/g, ''); // its own vowel marks (dagesh/shin dots are not vowels)
-    let attach = false;
+    let start;
     if (base === ' ') c.space = true;
-    else if (!wordStart) {
-      if ((base === 'ו' || base === 'י') && (!marks || /[ֹ]/.test(c.t) || (base === 'ו' && c.t.includes('ּ') && !marks))) attach = true;
-      if ((base === 'ה' || base === 'א') && wordEnd && !marks) attach = true;
+    else if (wordStart) start = true;
+    else if (!hasNiqqud) {
+      const marks = c.t.slice(1).replace(/[ּׁׂ]/g, '');
+      start = !(((base === 'ו' || base === 'י') && (!marks || /ֹ/.test(c.t))) || ((base === 'ה' || base === 'א') && wordEnd && !marks));
+    } else {
+      const isMater = k => { const x = clusters[k], y = clusters[k - 1]; if (!x || !y || y.t === ' ' || x.t[0] !== 'ו' || VOWEL.test(y.t) || y.t.includes(SHVA)) return false;
+        return (x.t.includes('ּ') && !VOWEL.test(x.t) && !x.t.includes(SHVA)) || /[ֹֺ]/.test(x.t); };
+      const voiced = k => clusters[k] && (VOWEL.test(clusters[k].t) || isMater(k));
+      const v = VOWEL.test(c.t), sh = c.t.includes(SHVA), psh = prev && prev.t.includes(SHVA);
+      const furtive = wordEnd && /[חעה]/.test(base) && c.t.includes('ַ') && voiced(i - 1);
+      if (isMater(i) || furtive) start = false; // וּ/וֹ carry the vowel of the letter before; furtive patah is heard with the last syllable
+      else if (v) start = true;
+      else if (isMater(i + 1)) start = true; // the letter right before וּ/וֹ opens that syllable
+      else if (sh) start = psh && !wordEnd; // second of two shvas is voiced
+      else start = false; // reading vowel, closing letter
     }
-    if (!c.space && !attach) g++;
+    if (!c.space && start) g++;
     c.g = c.space ? -1 : Math.max(g, 0);
   });
   return { clusters, n: g + 1 };

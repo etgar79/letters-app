@@ -2,7 +2,7 @@
 // Letters app: calm, predictable, errorless. All data stays on this device.
 
 const $app = document.getElementById('app');
-const DEFAULTS = { options: 4, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'soft', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board', 'words', 'letterpages'] };
+const DEFAULTS = { options: 'auto', letterSay: 'sound', today: ['letter', 'word', 'memory'], showAll: false, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'full', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board', 'words', 'letterpages'] };
 const MASTERED = 6;         // first-try correct answers in a row: 3 with a hint that fades, then 3 with no hint
 let LIBHIDE = [];            // built-in bank words the parent hid for this child
 let S = null;               // settings
@@ -76,7 +76,14 @@ function vpath(p) {
   return vurl(f.includes('other') ? otherVoice(curVoice()) : curVoice(), f.includes('alt'), p);
 }
 const recSrc = key => (REC[key] ? urlForBlob('rec:' + key + ':' + (RECV[key] || 0), REC[key]) : null);
-const playLetter = l => play(recSrc('letter:' + l.ch) || vpath(l.audio), l.name);
+// Sound before name (speech-therapist review #4): by default a letter is heard as its sound with qamats ("שָׁ"), like in first grade.
+const playLetterName = (l, then) => play(recSrc('letter:' + l.ch) || vpath(l.audio), l.name, then);
+const playLetter = (l, then) => {
+  const mode = (S && S.letterSay) || 'sound';
+  if (mode === 'name' || !SYL_BASE.includes(l.ch)) return playLetterName(l, then);
+  if (mode === 'sound') return playSyl(l.ch + '|a', then);
+  playSyl(l.ch + '|a', () => setTimeout(() => playLetterName(l, then), 250));
+};
 function playWord(w, then) {
   if (w.audio) return play(urlForBlob(w.id + ':a:' + w.audioV, w.audio), w.text, then);
   play(vpath(w.audioFile), w.text, then);
@@ -117,6 +124,8 @@ async function loadChild(c) {
   // New games show up once for children made before them; after that the parent's choice stays.
   if (!S.games2) { S.games = [...new Set([...(S.games || []), 'build', 'bubbles', 'memory'])]; S.games2 = true; await DB.set('settings:' + c.id, S); }
   if (!S.games3) { S.games = [...new Set([...(S.games || []), 'feed', 'sort', 'trace', 'board'])]; S.games3 = true; await DB.set('settings:' + c.id, S); }
+  if (!S.slp1) { S.options = 'auto'; S.hint = 'full'; S.letterSay = S.letterSay || 'sound'; S.today = S.today || DEFAULTS.today; S.slp1 = true; await DB.set('settings:' + c.id, S); }
+  TODAY = await DB.get('today:' + c.id); if (!TODAY || TODAY.d !== dayKey()) TODAY = { d: dayKey(), done: [] };
   if (!S.games4) { S.games = [...new Set([...(S.games || []), 'words', 'letterpages'])]; S.games4 = true; await DB.set('settings:' + c.id, S); }
   letterStreak = (await DB.get('letterStreak:' + c.id)) || {};
   LIBHIDE = (await DB.get('libHidden:' + c.id)) || [];
@@ -200,6 +209,25 @@ const GAMES = {
 };
 // Each game tile has its own soft color (a hue; the tile mixes it with lots of white).
 const TINT = { letter: 170, word: 200, gap: 140, syl: 255, build: 14, bubbles: 205, memory: 330, feed: 30, sort: 45, trace: 350, board: 280 };
+// Today's schedule (speech-therapist review #1): 2–3 games in a fixed order, "first → then → done".
+let TODAY = { d: '', done: [] };
+const dayKey = () => new Date().toLocaleDateString('en-CA');
+const todayList = () => {
+  const l = (S.today && S.today.length ? S.today : DEFAULTS.today).filter(g => GAMES[g] && GAMES[g].ok()).slice(0, 3);
+  return l.length ? l : Object.keys(GAMES).filter(g => GAMES[g].ok()).slice(0, 2);
+};
+async function markDone(g) {
+  if (!child || !g) return;
+  if (TODAY.d !== dayKey()) TODAY = { d: dayKey(), done: [] };
+  if (!TODAY.done.includes(g)) { TODAY.done.push(g); await DB.set('today:' + child.id, TODAY); }
+}
+// How many answers to show (#2): 2 at the start, 3 and then 4 once she masters items. The parent can fix a number instead.
+function nOpts() {
+  if (S.options !== 'auto') return +S.options || 4;
+  const known = Object.values(letterStreak).filter(v => v >= MASTERED).length + words.filter(w => w.status === 'known' || w.status === 'review').length;
+  return known >= 6 ? 4 : known >= 2 ? 3 : 2;
+}
+
 // Nivti, the app's companion (original drawing): a round sprout. Squash-and-stretch hops only in full motion.
 const NIVTI_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 22 C46 8 30 6 26 12 C34 14 42 18 50 26 Z" fill="#6FA67B"/><path d="M50 26 C54 10 72 6 78 12 C68 16 58 20 50 28 Z" fill="#8DB596"/>
 <ellipse cx="50" cy="62" rx="34" ry="32" fill="#9FCB8E"/><ellipse cx="50" cy="68" rx="24" ry="20" fill="#C6E3B5"/>
@@ -215,9 +243,23 @@ function homeScreen() {
     S.stickers !== false && typeof albumScreen === 'function' ? h('button', { class: 'album-btn', 'aria-label': 'אלבום מדבקות', onclick: albumScreen }, '📒') : null,
     h('button', { class: 'me', 'aria-label': child.name, onclick: () => (children.length > 1 ? childPicker() : playChildName()) }, avatar(child, 'me-photo')),
     h('button', { class: 'nivti-home', 'aria-label': 'נבטי', onclick: e => { const n = e.currentTarget.firstChild; n.classList.remove('hop1'); void n.offsetWidth; n.classList.add('hop1'); playChildName(); } }, nivti()),
-    h('div', { class: 'home-buttons n' + games.length }, games.map((g, i) =>
+    S.showAll ? h('div', { class: 'home-buttons n' + games.length }, games.map((g, i) =>
       h('button', { class: 'big-choice', style: `--i:${i};--tint:${TINT[g] ?? 170}`, disabled: !GAMES[g].ok(), onclick: () => startGame(g) },
-        h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label))))));
+        h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label))))
+    : todayStrip()));
+}
+// First → then → done. The next game glows softly; finished games get a check and stay playable.
+function todayStrip() {
+  const list = todayList(), next = list.find(g => !TODAY.done.includes(g)), all = !next;
+  const STEP = ['קוֹדֶם', 'אַחַר כָּךְ', 'וְאָז'];
+  return h('div', { class: 'today n' + (list.length + 1) },
+    list.map((g, i) => h('div', { class: 'today-step' }, h('span', { class: 'today-when' }, STEP[i]),
+      h('button', { class: 'big-choice' + (g === next ? ' next' : '') + (TODAY.done.includes(g) ? ' done' : ''), style: `--i:${i};--tint:${TINT[g] ?? 170}`, onclick: () => startGame(g) },
+        h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label),
+        TODAY.done.includes(g) ? h('span', { class: 'today-check', 'aria-label': 'סיימנו' }, '✔') : null))),
+    h('div', { class: 'today-step' }, h('span', { class: 'today-when' }, 'סִיַּמְנוּ'),
+      h('div', { class: 'big-choice today-end' + (all ? ' lit' : ''), style: `--i:${list.length};--tint:45` },
+        h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon' }, '⭐')), h('span', { class: 'big-label' }, all ? 'כָּל הַכָּבוֹד!' : 'סִיַּמְנוּ'))));
 }
 function playChildName() {
   if (child.audio) play(urlForBlob(child.id + ':ca:' + child.audioV, child.audio), child.name);
@@ -398,7 +440,7 @@ function letterTrial() {
   const opts = [target];
   const candidates = shuffle(pool.filter(c => c !== target)).concat(shuffle(LETTERS.filter(l => !l.final).map(l => l.ch)));
   for (const c of candidates) {
-    if (opts.length >= S.options) break;
+    if (opts.length >= nOpts()) break;
     if (!opts.includes(c) && opts.every(o => !looksAlike(o, c))) opts.push(c);
   }
   const L = LETTERS.find(l => l.ch === target);
@@ -421,7 +463,7 @@ function wordTrial() {
   const others = shuffle(usableWords().filter(w => w.id !== target.id && stripNiqqud(w.text) !== stripNiqqud(target.text)));
   // Prefer words that start with a different letter (easier to tell apart at first).
   others.sort((a, b) => (firstLetter(a.text) === firstLetter(target.text)) - (firstLetter(b.text) === firstLetter(target.text)));
-  for (const w of others) { if (opts.length >= S.options) break; opts.push(w); }
+  for (const w of others) { if (opts.length >= nOpts()) break; opts.push(w); }
   return {
     target, options: shuffle(opts), streak: target.streak,
     say: () => playWord(target),
@@ -451,7 +493,7 @@ function gapTrial() {
   const ch = firstLetter(target.text), [head, rest] = splitFirst(target.text);
   const opts = [ch];
   for (const c of shuffle(S.letters.filter(x => SYL_BASE.includes(x))).concat(shuffle(SYL_BASE.split('')))) {
-    if (opts.length >= S.options) break;
+    if (opts.length >= nOpts()) break;
     if (!opts.includes(c) && opts.every(o => !looksAlike(o, c))) opts.push(c);
   }
   const box = h('span', { class: 'gap-box' }, '?');
@@ -488,7 +530,7 @@ function sylTrial() {
   const opts = [target];
   const all = shuffle(SYL_BASE.split('').flatMap(ch => vs.map(v => ch + '|' + v)));
   for (const k of shuffle(pool.slice()).concat(all)) {
-    if (opts.length >= S.options) break;
+    if (opts.length >= nOpts()) break;
     const [ch] = sylParts(k);
     // Same letter with another vowel is fine (that is the skill); different letters must not look alike.
     if (!opts.includes(k) && opts.every(o => sylParts(o)[0] === ch || !looksAlike(sylParts(o)[0], ch))) opts.push(k);
@@ -545,7 +587,7 @@ function nextTrial() {
       const game = G; let went = false;
       const go = () => { if (went) return; went = true; if (G === game && document.querySelector('.game')) nextTrial(); };
       const sayRight = then => (G.type === 'gap' ? playWord(T.item, then) : sayOpt(T.target, then));
-      sayRight(() => speakBravo(() => setTimeout(go, 450)));
+      speakRight(() => sayRight(() => setTimeout(go, 450)));
       setTimeout(go, 8000); // never stuck if a sound does not end
     } else {
       // Errorless: no ✖. She hears (and in the word game sees) what she chose, then "בוא ננסה שוב", then the prompt again.
@@ -580,6 +622,7 @@ function endScreen() {
   chime(true);
   const type = G && G.type;
   typeof track === 'function' && track({ k: 'end', g: type });
+  markDone(type);
   const starN = h('span', { class: 'end-count' });
   screen(h('section', { class: 'end' },
     h('div', { class: 'end-hero', 'aria-hidden': 'true' }, nivti('end-friend'), h('span', { class: 'end-wave' }, '👋')),
@@ -596,6 +639,8 @@ function endScreen() {
   if (typeof stickerReward === 'function') stickerReward($app.querySelector('.end'));
 }
 function speakTryAgain(then) { play(recSrc('ui:tryagain') || vpath('ui/tryagain.mp3'), 'בוא ננסה שוב', then); }
+// Specific praise (#9): "נָכוֹן!" and then the letter or word itself.
+function speakRight(then) { play(recSrc('ui:right') || vpath('ui/right.mp3'), 'נכון!', then); }
 function speakBravo(then) { play(recSrc('ui:bravo') || vpath('ui/bravo.mp3'), 'כל הכבוד!', then); }
 // A big star and "כל הכבוד!" in the middle of the screen for a moment.
 function cheer() {
@@ -680,6 +725,20 @@ function seg(label, values, cur, onPick, fmt = v => v) {
 }
 
 // Several on/off choices in one row (at least `min` stay on).
+// The parent taps games in the order of the day (up to 3). Tapping a chosen one removes it.
+function todayPicker(set) {
+  const cur = (S.today && S.today.length ? S.today : DEFAULTS.today).filter(g => GAMES[g]);
+  return h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'סדר היום (2–3 משחקים, לפי הסדר)'),
+    h('div', { class: 'seg wrap' }, Object.keys(GAMES).map(g => {
+      const i = cur.indexOf(g);
+      return h('button', { class: i >= 0 ? 'on' : '', onclick: () => {
+        const next = i >= 0 ? cur.filter(x => x !== g) : [...cur, g].slice(-3);
+        if (next.length < 1) return;
+        set('today', next);
+      } }, (i >= 0 ? (i + 1) + '. ' : '') + GAMES[g].name);
+    })),
+    h('p', { class: 'muted' }, 'סדר יום קבוע וצפוי (קודם ← אחר כך ← סיימנו) עוזר לילדים על הרצף. 5–10 דקות ביום מספיקות, ומסיימים בהצלחה.'));
+}
 function multi(label, values, cur, onSet, fmt, min) {
   return h('div', { class: 'row' }, h('span', { class: 'row-label' }, label),
     h('div', { class: 'seg wrap' }, values.map(v => h('button', { class: cur.includes(v) ? 'on' : '', onclick: () => {
@@ -737,7 +796,8 @@ function parentScreen() {
       h('p', { class: 'muted' }, 'לחיצה מוסיפה או מורידה אות. הפס הקטן מראה כמה האות יציבה. כדאי לא לבחור יחד אותיות דומות (ב/כ, ד/ר, ה/ח/ת).'),
       h('div', { class: 'chips' }, letterChips)),
     h('div', { class: 'card' }, h('h2', {}, 'הגדרות'),
-      seg('אפשרויות בכל שאלה', [2, 3, 4], S.options, v => set('options', v)),
+      seg('אפשרויות בכל שאלה', ['auto', 2, 3, 4], S.options, v => set('options', v), v => (v === 'auto' ? 'אוטומטי (2 ← 3 ← 4)' : v)),
+      seg('אותיות: מה שומעים', ['sound', 'name', 'both'], S.letterSay || 'sound', v => set('letterSay', v), v => ({ sound: 'צליל (שָׁ)', name: 'שם (שִׁין)', both: 'שניהם' })[v]),
       seg('שאלות בסבב', [4, 6, 8], S.trials, v => set('trials', v)),
       seg('מילים פעילות בכל פעם', [3, 4, 5], S.activeMax, v => set('activeMax', v)),
       seg('קול מוכן', Object.keys(VOICES), S.voice, v => set('voice', v), v => VOICES[v]),
@@ -745,7 +805,9 @@ function parentScreen() {
       seg('מדבקות אחרי כל סבב', [true, false], S.stickers !== false, v => set('stickers', v), v => (v ? 'כן' : 'לא')),
       seg('אנימציות', ['full', 'calm', 'off'], motion(), v => set('motion', v), v => ({ full: 'מלא', calm: 'רגוע', off: 'כבוי' })[v]),
       seg('זיקוקים', [3, 5, 0], S.fireworks ?? 3, v => set('fireworks', v), v => (v ? `כל ${v} הצלחות` : 'כבוי')),
-      multi('משחקים במסך הבית', Object.keys(GAMES), S.games || DEFAULTS.games, v => set('games', v), k => GAMES[k].name, 1),
+      todayPicker(set),
+      seg('מה הילד/ה רואה בבית', [false, true], !!S.showAll, v => set('showAll', v), v => (v ? 'כל המשחקים' : 'רק סדר היום')),
+      S.showAll ? multi('משחקים במסך הבית', Object.keys(GAMES), S.games || DEFAULTS.games, v => set('games', v), k => GAMES[k].name, 1) : null,
       seg('לוח מילים ודפי אותיות', ['all', 'letters'], S.wordsFilter || 'all', v => set('wordsFilter', v), v => (v === 'all' ? 'כל המילים' : 'רק מהאותיות הפעילות')),
       multi('תנועות בהברות', Object.keys(SYL_VOWELS), S.vowels || DEFAULTS.vowels, v => set('vowels', v), k => SYL_VOWELS[k], 1),
       seg('ניקוד', [true, false], S.niqqud, v => set('niqqud', v), v => (v ? 'עם' : 'בלי')),
@@ -861,7 +923,7 @@ function wordEditor(w, snap = false) {
 
 // ---------- the parent's own voice for letters and phrases ----------
 // Any ready voice that does not sound right can be replaced by the parent's recording. It is used for every child.
-const PHRASES = [{ key: 'ui:bravo', label: 'כל הכבוד!', file: 'ui/bravo.mp3', say: () => speakBravo() },
+const PHRASES = [{ key: 'ui:right', label: 'נכון! (לפני האות או המילה)', file: 'ui/right.mp3', say: () => speakRight() }, { key: 'ui:bravo', label: 'כל הכבוד!', file: 'ui/bravo.mp3', say: () => speakBravo() },
   { key: 'ui:tryagain', label: 'בוא ננסה שוב', file: 'ui/tryagain.mp3', say: () => speakTryAgain() },
   { key: 'ui:done', label: 'סיימנו! כל הכבוד!', file: 'ui/done.mp3', say: () => speakDone() },
   { key: 'ui:again', label: 'ננסה שוב (בבניית מילה)', file: 'ui/again.mp3', say: () => speakAgain() }];

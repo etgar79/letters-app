@@ -14,7 +14,7 @@ function pop() { // soft "pop" for a bubble
   } catch (e) { /* audio blocked */ }
 }
 const letterOf = ch => LETTERS.find(l => l.ch === ch);
-const sayLetter = ch => { const L = letterOf(ch); if (L) playLetter(L); };
+const sayLetter = (ch, then) => { const L = letterOf(ch); if (L) playLetter(L, then); else if (then) then(); };
 const hintMode = () => S.hint || 'soft';
 const startHint = streak => (hintMode() === 'off' ? 0 : hintMode() === 'soft' ? Math.min(hintFor(streak), 1) : hintFor(streak));
 const pic = (w, cls) => wordImg(w, cls);
@@ -73,7 +73,7 @@ function buildRound() {
       w.buildStreak = first ? (w.buildStreak || 0) + 1 : Math.min(w.buildStreak || 0, 2);
       await DB.putWord(w);
       cheer();
-      setTimeout(() => playWord(w, () => speakBravo()), 500);
+      setTimeout(() => speakRight(() => playWord(w)), 500);
       const game = G;
       setTimeout(() => { if (G === game && stillHere('build')) buildRound(); }, 3600);
     } else {
@@ -214,11 +214,11 @@ function memoryRound() {
     if (x.c.key === y.c.key) {
       x.el.classList.add('done'); y.el.classList.add('done');
       matched++; chime(true); goodAnswer(true); cheer();
-      const after = () => speakBravo(() => {
+      const after = () => setTimeout(() => {
         busy = false;
         if (matched === pairs.length) { const game = G; setTimeout(() => { if (G === game && stillHere('memory')) memoryRound(); }, 700); }
-      });
-      if (x.c.kind === 'pic') playWord(x.c.w, after); else { sayLetter(x.c.ch); setTimeout(after, 900); }
+      }, 200);
+      speakRight(() => (x.c.kind === 'pic' ? playWord(x.c.w, after) : sayLetter(x.c.ch, after)));
     } else {
       G.combo = 0;
       say(c);
@@ -247,7 +247,7 @@ function feedRound() {
   G.last = target;
   const opts = [target];
   for (const c of shuffle(use.filter(x => x !== target)).concat(shuffle(SYL_BASE.split('')))) {
-    if (opts.length >= Math.min(S.options, 4)) break;
+    if (opts.length >= Math.min(nOpts(), 4)) break;
     if (!opts.includes(c) && opts.every(o => !looksAlike(o, c))) opts.push(c);
   }
   let first = true, locked = false, done = false;
@@ -270,7 +270,7 @@ function feedRound() {
         await saveProgress();
         const game = G; let went = false;
         const go = () => { if (went) return; went = true; if (G === game && stillHere('feed')) feedRound(); };
-        sayLetter(target); setTimeout(() => speakBravo(() => setTimeout(go, 400)), 900);
+        speakRight(() => sayLetter(target, () => setTimeout(go, 400)));
         setTimeout(go, 7000);
       } else {
         first = false; G.combo = 0; locked = true;
@@ -390,7 +390,7 @@ function traceRound() {
     chime(true); goodAnswer(true); cheer();
     const k = 'trace:' + target; letterStreak[k] = (letterStreak[k] || 0) + 1; await saveProgress();
     const game = G;
-    sayLetter(target); setTimeout(() => speakBravo(() => setTimeout(() => { if (G === game && stillHere('trace')) traceRound(); }, 500)), 900);
+    speakRight(() => sayLetter(target, () => setTimeout(() => { if (G === game && stillHere('trace')) traceRound(); }, 500)));
   };
   cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); painting = true; last = null; paint(at(e)); });
   cv.addEventListener('pointermove', e => { if (painting) paint(at(e)); });
