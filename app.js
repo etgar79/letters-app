@@ -200,6 +200,13 @@ const GAMES = {
 };
 // Each game tile has its own soft color (a hue; the tile mixes it with lots of white).
 const TINT = { letter: 170, word: 200, gap: 140, syl: 255, build: 14, bubbles: 205, memory: 330, feed: 30, sort: 45, trace: 350, board: 280 };
+// Nivti, the app's companion (original drawing): a round sprout. Squash-and-stretch hops only in full motion.
+const NIVTI_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 22 C46 8 30 6 26 12 C34 14 42 18 50 26 Z" fill="#6FA67B"/><path d="M50 26 C54 10 72 6 78 12 C68 16 58 20 50 28 Z" fill="#8DB596"/>
+<ellipse cx="50" cy="62" rx="34" ry="32" fill="#9FCB8E"/><ellipse cx="50" cy="68" rx="24" ry="20" fill="#C6E3B5"/>
+<g class="nv-eyes"><circle cx="38" cy="58" r="6" fill="#24363F"/><circle cx="62" cy="58" r="6" fill="#24363F"/><circle cx="40" cy="56" r="2" fill="#fff"/><circle cx="64" cy="56" r="2" fill="#fff"/></g>
+<ellipse cx="30" cy="68" rx="5" ry="3" fill="#F2A99E" opacity=".8"/><ellipse cx="70" cy="68" rx="5" ry="3" fill="#F2A99E" opacity=".8"/>
+<path d="M43 70 Q50 76 57 70" stroke="#24363F" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
+function nivti(cls = '') { const el = h('span', { class: 'nivti ' + cls }); el.innerHTML = NIVTI_SVG; return el; }
 function homeScreen() {
   player.pause();
   const games = (S.games && S.games.length ? S.games : DEFAULTS.games).filter(g => GAMES[g]);
@@ -207,6 +214,7 @@ function homeScreen() {
     parentGate(),
     S.stickers !== false && typeof albumScreen === 'function' ? h('button', { class: 'album-btn', 'aria-label': 'אלבום מדבקות', onclick: albumScreen }, '📒') : null,
     h('button', { class: 'me', 'aria-label': child.name, onclick: () => (children.length > 1 ? childPicker() : playChildName()) }, avatar(child, 'me-photo')),
+    h('button', { class: 'nivti-home', 'aria-label': 'נבטי', onclick: e => { const n = e.currentTarget.firstChild; n.classList.remove('hop1'); void n.offsetWidth; n.classList.add('hop1'); playChildName(); } }, nivti()),
     h('div', { class: 'home-buttons n' + games.length }, games.map((g, i) =>
       h('button', { class: 'big-choice', style: `--i:${i};--tint:${TINT[g] ?? 170}`, disabled: !GAMES[g].ok(), onclick: () => startGame(g) },
         h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label))))));
@@ -574,7 +582,7 @@ function endScreen() {
   typeof track === 'function' && track({ k: 'end', g: type });
   const starN = h('span', { class: 'end-count' });
   screen(h('section', { class: 'end' },
-    h('div', { class: 'end-hero', 'aria-hidden': 'true' }, h('span', { class: 'end-friend' }, '🦔'), h('span', { class: 'end-wave' }, '👋')),
+    h('div', { class: 'end-hero', 'aria-hidden': 'true' }, nivti('end-friend'), h('span', { class: 'end-wave' }, '👋')),
     h('div', { class: 'end-text' }, show('סִיַּמְנוּ!'), h('br'), show('כָּל הַכָּבוֹד!')),
     h('div', { class: 'end-mark' }, '⭐', starN),
     h('div', { class: 'end-btns' },
@@ -749,7 +757,8 @@ function parentScreen() {
         h('button', { class: 'btn primary', onclick: () => exportData(true) }, 'שליחת גיבוי לטלפון / Drive'),
         h('button', { class: 'btn', onclick: () => exportData(false) }, 'ייצוא לקובץ'),
         h('label', { class: 'btn' }, 'ייבוא מקובץ', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => importData(e.target.files[0]) })),
-        h('button', { class: 'btn danger', onclick: resetAll }, 'איפוס מלא')))));
+        h('button', { class: 'btn danger', onclick: resetAll }, 'איפוס מלא'))),
+    h('p', { class: 'muted credits' }, 'תמונות: Fluent Emoji של Microsoft (MIT). גופנים: Fredoka ו-Assistant (OFL). ', h('a', { href: 'LICENSES.md', target: '_blank', rel: 'noopener' }, 'קרדיטים ורישיונות'))));
 }
 
 async function rebalance() {

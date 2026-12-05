@@ -536,3 +536,74 @@ details.card summary { cursor: pointer; list-style: none; } details.card summary
 details.card summary::before { content: '◂ '; color: var(--muted); } details.card[open] summary::before { content: '▾ '; }
 .note-card { background: #fff6d6; border-color: #f3e2b0; line-height: 1.5; }
 .acc-in { display: block; width: 100%; max-width: 360px; font-size: 18px; padding: 10px 12px; margin: 6px 0; border-radius: 12px; border: 1px solid var(--line); }
+
+/* ================= look v3 · direction A "Soft Garden" (chosen 05.12.2026) =================
+   Mint sky, sage green, coral for the first letter. White cards with a soft green under-edge.
+   Fonts: Fredoka for the child (Hebrew + Latin), Assistant for the parent. Pictures: Fluent Emoji Flat (img/f). */
+:root { --bg: #F4F8F1; --card: #FFFFFF; --ink: #24363F; --muted: #5E7480; --line: #D7E6DB;
+  --accent: #5E9C6B; --coral: #E8786A; --right: #8CC79A; --hint: #FFD66B; --edge: #D7E6DB;
+  --font: "Fredoka", "Assistant", "Noto Sans Hebrew", Arial, sans-serif; --ui: "Assistant", "Noto Sans Hebrew", Arial, sans-serif; }
+html { background: linear-gradient(180deg, #E4F2EC 0%, #EEF6EF 45%, #F4F8F1 100%) fixed; }
+body::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath d='M0 110 C220 50 420 60 620 105 S1000 165 1200 85 V200 H0Z' fill='%23D6EADB'/%3E%3Cpath d='M0 155 C260 105 520 125 720 148 S1060 118 1200 138 V200 H0Z' fill='%23C2DEC9'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat; }
+.parent, .parent *, .pin, .editor, .report, .slp { font-family: var(--ui); }
+img.fl { width: 1em; height: 1em; vertical-align: -.12em; display: inline-block; pointer-events: none; }
+
+/* home tiles: white cards, a soft tinted circle for the picture */
+.big-choice { border: 0; background: var(--card); border-radius: 34px 34px 34px 14px; box-shadow: 0 6px 0 var(--edge), 0 14px 26px rgba(36, 54, 63, .06); }
+.big-choice:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--edge); }
+.icon-badge { background: hsl(var(--tint) 45% 93%); box-shadow: none; }
+.big-label { color: var(--ink); font-weight: 600; }
+.letter-icon { color: var(--accent); }
+@media (max-width: 640px) { .home .home-buttons .big-choice { border-radius: 26px 26px 26px 10px; } }
+
+/* Nivti */
+.nivti { display: inline-block; width: 1em; height: 1em; transform-origin: 50% 100%; }
+.nivti svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.nivti-home { position: fixed; bottom: 4vh; left: 4vw; border: 0; background: transparent; padding: 0; font-size: min(22vw, 15vh, 120px); line-height: 0; z-index: 2; filter: drop-shadow(0 8px 8px rgba(36, 54, 63, .12)); }
+html[data-motion=full] .nivti-home .nivti { animation: nv-hop 4.2s ease-in-out infinite; }
+html .nivti.hop1 { animation: nv-hop1 .8s var(--ease) !important; }
+html[data-motion=calm] .nivti.hop1, html[data-motion=off] .nivti.hop1 { animation: none !important; }
+@keyframes nv-hop { 0%, 72%, 100% { transform: translateY(0) scale(1, 1); } 77% { transform: translateY(0) scale(1.1, .88); } 85% { transform: translateY(-16%) scale(.93, 1.08); } 93% { transform: translateY(0) scale(1.06, .94); } }
+@keyframes nv-hop1 { 0% { transform: scale(1); } 20% { transform: scale(1.12, .86); } 50% { transform: translateY(-22%) scale(.92, 1.1); } 80% { transform: translateY(0) scale(1.06, .94); } 100% { transform: scale(1); } }
+html[data-motion=full] .nivti .nv-eyes { animation: nv-blink 5s infinite; transform-origin: 50% 58%; }
+@keyframes nv-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@media (max-width: 640px) { .nivti-home { bottom: 2vh; font-size: 19vw; } }
+
+/* game: white choices with the green under-edge, round picture with a halo */
+.choice { background: var(--card); border-color: var(--card); border-radius: 30px; box-shadow: 0 6px 0 var(--edge); font-weight: 600; }
+.choice:active { box-shadow: 0 2px 0 var(--edge); }
+.choice.hint-3 { box-shadow: 0 0 0 10px rgba(255, 214, 107, .55), 0 6px 0 var(--edge); }
+.choice.hint-2 { box-shadow: 0 0 0 6px rgba(255, 214, 107, .35), 0 6px 0 var(--edge); }
+.choice.hint-1 { box-shadow: 0 0 0 3px rgba(255, 214, 107, .25), 0 6px 0 var(--edge); }
+.choice.right { background: #EEF8F0; border-color: var(--right); }
+.picture { border: 0; border-radius: 34px; box-shadow: 0 8px 0 var(--edge), 0 0 0 12px rgba(255, 255, 255, .55); }
+.picture.emoji, .mpic.emoji, .board-img.emoji { border-radius: 50%; background: var(--card); }
+.picture.emoji img.fl { width: 70%; height: 70%; }
+.speaker { background: var(--card); box-shadow: 0 4px 0 var(--edge); }
+.dot { background: #D5E4D9; } .dot.done { background: var(--accent); } .dot.now { border-color: var(--accent); }
+.mword .first, .board-card .first, .wb-word .first, .lp-head .first, b.first { color: var(--coral); }
+.home-btn, .gate { color: #9DB7A6; }
+
+/* cards, keys and baskets in the same family */
+.mcard .mback { background: radial-gradient(circle at 30% 28%, rgba(255,255,255,.3) 0 9%, transparent 10%), radial-gradient(circle at 72% 70%, rgba(255,255,255,.22) 0 7%, transparent 8%), linear-gradient(145deg, #8DC59A, #5E9C6B); border-color: #5E9C6B; box-shadow: 0 4px 0 #4C8458; }
+.mcard .mfront, .basket, .bkey, .end-btn.wide { background: var(--card); }
+.mcard .mfront { border-color: var(--card); box-shadow: 0 5px 0 var(--edge); }
+.album-btn { border: 0; box-shadow: 0 4px 0 var(--edge); }
+
+/* end screen: Nivti jumps and waves */
+.end-hero .end-friend { font-size: 1em; }
+html[data-motion=full] .end-friend { animation: nv-hop1 1s var(--ease) 3; }
+.end-text { color: var(--accent); }
+/* eye loop A, round 1: 13+ games on the tablet, four word answers in one row, pictures fill their circle */
+@media (min-width: 641px) {
+  .home-buttons.n13, .home-buttons.n14, .home-buttons.n15, .home-buttons.n16 { gap: 18px; max-width: 980px; }
+  .home-buttons.n13 .big-choice, .home-buttons.n14 .big-choice, .home-buttons.n15 .big-choice, .home-buttons.n16 .big-choice { width: min(15vw, 21vh, 170px); }
+  .home-buttons.n13 .big-icon, .home-buttons.n14 .big-icon, .home-buttons.n15 .big-icon, .home-buttons.n16 .big-icon { font-size: min(4.6vw, 6.4vh, 52px); }
+  .home-buttons.n13 .big-label, .home-buttons.n14 .big-label, .home-buttons.n15 .big-label, .home-buttons.n16 .big-label { font-size: min(2.1vw, 2.8vh, 21px); }
+  .choices.n4 { flex-wrap: nowrap; gap: 2.4vw; }
+  .choices.n4 .choice.word { min-width: 0; flex: 0 1 210px; }
+}
+.icon-badge img.fl { width: 1.15em; height: 1.15em; }
+.wb-card { border: 0; background: var(--card); box-shadow: 0 5px 0 var(--edge); }
+.wb-img.emoji, .wb-big-img.emoji { background: #F1F7F2; }
+.wb-img.emoji img.fl, .wb-big-img.emoji img.fl, .mpic.emoji img.fl, .board-img.emoji img.fl { width: 72%; height: 72%; }
