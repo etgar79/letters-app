@@ -146,7 +146,15 @@ async function promoteIfRoom() {
 }
 
 // ---------- screens ----------
-function screen(...kids) { $app.replaceChildren(...kids); window.scrollTo(0, 0); }
+// Motion: full (soft living motion), calm (fades only, no moving decor), off (nothing moves). The device's "reduce motion" means calm until the parent picks.
+const motion = () => (S && S.motion) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full');
+function applyMotion() { document.documentElement.dataset.motion = motion(); }
+function screen(...kids) {
+  applyMotion();
+  $app.replaceChildren(...kids);
+  const f = $app.firstElementChild; if (f) f.classList.add('enter');
+  window.scrollTo(0, 0);
+}
 
 function avatar(c, cls = 'avatar') {
   return c.photo ? h('img', { class: cls, src: urlForBlob(c.id + ':cp:' + c.photoV, c.photo), alt: '' }) : h('span', { class: cls + ' emoji' }, '🙂');
@@ -173,6 +181,8 @@ const GAMES = {
   gap: { icon: '🧩', label: 'מַה חָסֵר?', name: 'מה חסר?', ok: () => gapWords().length >= 1 },
   syl: { icon: 'בָּ', cls: 'letter-icon', label: 'הֲבָרוֹת', name: 'הברות', ok: () => true },
 };
+// Each game tile has its own soft color (a hue; the tile mixes it with lots of white).
+const TINT = { letter: 170, word: 200, gap: 140, syl: 255, build: 14, bubbles: 205, memory: 330, feed: 30, sort: 45, trace: 350, board: 280 };
 function homeScreen() {
   player.pause();
   const games = (S.games && S.games.length ? S.games : DEFAULTS.games).filter(g => GAMES[g]);
@@ -180,9 +190,9 @@ function homeScreen() {
     parentGate(),
     S.stickers !== false && typeof albumScreen === 'function' ? h('button', { class: 'album-btn', 'aria-label': 'אלבום מדבקות', onclick: albumScreen }, '📒') : null,
     h('button', { class: 'me', 'aria-label': child.name, onclick: () => (children.length > 1 ? childPicker() : playChildName()) }, avatar(child, 'me-photo')),
-    h('div', { class: 'home-buttons n' + games.length }, games.map(g =>
-      h('button', { class: 'big-choice', disabled: !GAMES[g].ok(), onclick: () => startGame(g) },
-        h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon), h('span', { class: 'big-label' }, GAMES[g].label))))));
+    h('div', { class: 'home-buttons n' + games.length }, games.map((g, i) =>
+      h('button', { class: 'big-choice', style: `--i:${i};--tint:${TINT[g] ?? 170}`, disabled: !GAMES[g].ok(), onclick: () => startGame(g) },
+        h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label))))));
 }
 function playChildName() {
   if (child.audio) play(urlForBlob(child.id + ':ca:' + child.audioV, child.audio), child.name);
@@ -545,6 +555,7 @@ function endScreen() {
     h('button', { class: 'end-btn', onclick: homeScreen }, '🏠')));
   speakDone();
   fireworks(2600);
+  celebrate();
   if (typeof stickerReward === 'function') stickerReward($app.querySelector('.end'));
 }
 function speakTryAgain(then) { play(recSrc('ui:tryagain') || vpath('ui/tryagain.mp3'), 'בוא ננסה שוב', then); }
@@ -554,6 +565,23 @@ function cheer() {
   const el = h('div', { class: 'cheer', 'aria-hidden': 'true' }, h('span', { class: 'cheer-star' }, '⭐'), h('span', { class: 'cheer-text' }, show('כָּל הַכָּבוֹד!')));
   document.body.append(el);
   setTimeout(() => el.remove(), 1700);
+  celebrate();
+}
+// Soft paper confetti that floats down slowly. Few pieces in calm, none when motion is off.
+function celebrate() {
+  const m = motion();
+  if (m === 'off') return;
+  const n = m === 'full' ? 26 : 10;
+  const colors = ['#ffd66b', '#7cc49a', '#9ec9f5', '#f4a7b9', '#ffb86b', '#b9a7f4'];
+  const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+  for (let i = 0; i < n; i++) {
+    const p = h('i', { class: i % 3 === 0 ? 'round' : '' });
+    p.style.cssText = `left:${4 + Math.random() * 92}%;background:${colors[i % colors.length]};animation-delay:${(Math.random() * 0.5).toFixed(2)}s;` +
+      `animation-duration:${((m === 'full' ? 2.4 : 3.4) + Math.random()).toFixed(2)}s;--dx:${Math.round((Math.random() * 2 - 1) * 70)}px;--r:${Math.round(180 + Math.random() * 360)}deg`;
+    box.append(p);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 5000);
 }
 function speakAgain(then) { play(recSrc('ui:again') || vpath('ui/again.mp3'), 'ננסה שוב', then); }
 
@@ -561,11 +589,12 @@ function speakAgain(then) { play(recSrc('ui:again') || vpath('ui/again.mp3'), '�
 // The parent can make them rarer or turn them off; with "reduce motion" on the device they are a gentle glow.
 function fireworks(ms = 2200) {
   if (!S.fireworks) return;
+  if (motion() === 'off') { sparkle(); return; }
   const cv = h('canvas', { class: 'fireworks', 'aria-hidden': 'true' });
   document.body.append(cv);
   const ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = motion() !== 'full';
   const colors = ['#ffd66b', '#7cc49a', '#4f9d93', '#f4a7b9', '#9ec9f5', '#ffb86b'];
   const parts = [];
   const burst = (x, y) => {
@@ -673,6 +702,7 @@ function parentScreen() {
       seg('קול מוכן', Object.keys(VOICES), S.voice, v => set('voice', v), v => VOICES[v]),
       seg('רמז', ['full', 'soft', 'off'], S.hint || 'soft', v => set('hint', v), v => ({ full: 'מלא', soft: 'עדין', off: 'בלי' }[v])),
       seg('מדבקות אחרי כל סבב', [true, false], S.stickers !== false, v => set('stickers', v), v => (v ? 'כן' : 'לא')),
+      seg('אנימציות', ['full', 'calm', 'off'], motion(), v => set('motion', v), v => ({ full: 'מלא', calm: 'רגוע', off: 'כבוי' })[v]),
       seg('זיקוקים', [3, 5, 0], S.fireworks ?? 3, v => set('fireworks', v), v => (v ? `כל ${v} הצלחות` : 'כבוי')),
       multi('משחקים במסך הבית', Object.keys(GAMES), S.games || DEFAULTS.games, v => set('games', v), k => GAMES[k].name, 1),
       multi('תנועות בהברות', Object.keys(SYL_VOWELS), S.vowels || DEFAULTS.vowels, v => set('vowels', v), k => SYL_VOWELS[k], 1),

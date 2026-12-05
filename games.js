@@ -112,7 +112,7 @@ function bubbleRound() {
   const need = 4;
   let got = 0, first = true, timer = null;
   const hintOn = startHint(letterStreak[target] || 0) > 0;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = motion() === 'off', slow = motion() === 'calm';
   const sky = h('div', { class: 'sky' });
   const meter = h('div', { class: 'bmeter' }, Array.from({ length: need }, () => h('span')));
   const spawn = () => {
@@ -124,7 +124,7 @@ function bubbleRound() {
     const ch = isT ? target : fill[Math.floor(Math.random() * fill.length)];
     const size = 90 + Math.floor(Math.random() * 40);
     // With "reduce motion" on the device the bubbles stand still in random places (no floating).
-    const where = calm ? `top:${22 + Math.random() * 58}%;bottom:auto;` : `animation-duration:${10 + Math.random() * 4}s;`;
+    const where = calm ? `top:${22 + Math.random() * 58}%;bottom:auto;` : `animation-duration:${(slow ? 16 : 10) + Math.random() * 4}s;`;
     const b = h('button', { class: 'bubble' + (isT && hintOn ? ' hinted' : ''), dir: 'rtl',
       style: `right:${5 + Math.random() * 78}%;width:${size}px;height:${size}px;${where}--hue:${Math.floor(Math.random() * 360)}` }, ch);
     b.addEventListener('animationend', () => b.remove());
