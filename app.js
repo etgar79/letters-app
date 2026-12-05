@@ -132,6 +132,8 @@ async function loadChild(c) {
   if (!S.slp1) { S.options = 'auto'; S.hint = 'full'; S.letterSay = S.letterSay || 'sound'; S.today = S.today || DEFAULTS.today; S.slp1 = true; await DB.set('settings:' + c.id, S); }
   TODAY = await DB.get('today:' + c.id); if (!TODAY || TODAY.d !== dayKey()) TODAY = { d: dayKey(), done: [] };
   if (!S.games4) { S.games = [...new Set([...(S.games || []), 'words', 'letterpages'])]; S.games4 = true; await DB.set('settings:' + c.id, S); }
+  if (!S.games5) { S.games = [...new Set([...(S.games || []), 'routine', 'schedule'])]; S.games5 = true; await DB.set('settings:' + c.id, S); }
+  if (typeof routinesLoad === 'function') await routinesLoad();
   letterStreak = (await DB.get('letterStreak:' + c.id)) || {};
   LIBHIDE = (await DB.get('libHidden:' + c.id)) || [];
   words = (await DB.allWords()).filter(w => w.childId === c.id);
@@ -800,6 +802,7 @@ function parentScreen() {
       h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
+    typeof routinesCard === 'function' ? routinesCard() : null,
     typeof aacEditor === 'function' ? h('button', { class: 'snap', onclick: aacEditor }, h('span', { class: 'snap-icon' }, '🗣'),
       h('span', {}, h('b', {}, 'לוח תקשורת'), h('br'), h('small', {}, 'מילים קבועות במקום קבוע, משפטים, הקלטה בקול שלך ומצב הדגמה'))) : null,
     typeof homeWordsWizard === 'function' ? h('button', { class: 'snap', onclick: () => homeWordsWizard(parentScreen) }, h('span', { class: 'snap-icon' }, '🏠'),
@@ -1117,7 +1120,9 @@ async function exportData(share = false) {
     out.children.push(await enc(c));
     out.kv['settings:' + c.id] = await DB.get('settings:' + c.id);
     out.kv['letterStreak:' + c.id] = await DB.get('letterStreak:' + c.id);
-    for (const k of ['log:', 'stars:', 'stickers:', 'libHidden:']) out.kv[k + c.id] = await DB.get(k + c.id); // report, stars, stickers, hidden words
+    for (const k of ['log:', 'stars:', 'stickers:', 'libHidden:', 'aac:']) out.kv[k + c.id] = await DB.get(k + c.id); // report, stars, stickers, hidden words, board
+    const rts = await DB.get('routines:' + c.id);
+    if (rts) out.kv['routines:' + c.id] = await Promise.all(rts.map(async r => ({ ...r, steps: await Promise.all(r.steps.map(enc)) })));
   }
   for (const w of await DB.allWords()) out.words.push(await enc(w));
   out.recs = {}; for (const [k, b] of Object.entries(REC)) out.recs[k] = await blobToDataUrl(b);
@@ -1141,7 +1146,11 @@ async function importData(file) {
     for (const w of data.words) await DB.putWord(await dec(w));
     const kids = []; for (const c of data.children) kids.push(await dec(c));
     await DB.set('children', kids);
-    for (const [k, v] of Object.entries(data.kv || {})) if (v != null) await DB.set(k, v);
+    for (const [k, v] of Object.entries(data.kv || {})) {
+      if (v == null) continue;
+      if (k.startsWith('routines:')) await DB.set(k, await Promise.all(v.map(async r => ({ ...r, steps: await Promise.all(r.steps.map(dec)) }))));
+      else await DB.set(k, v);
+    }
     if (data.pin) await DB.set('pin', data.pin);
     if (data.voicefix) await DB.set('voicefix', data.voicefix);
     if (data.recs) { const r = {}; for (const [k, u] of Object.entries(data.recs)) r[k] = await dataUrlToBlob(u); await DB.set('recs', r); }
