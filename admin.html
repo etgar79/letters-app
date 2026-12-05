@@ -43,6 +43,11 @@
   <p class="muted">כאן רואים פרטי חשבון בלבד. הקלטות, תמונות ושמות ילדים לא מגיעים לדף הזה.</p>
   <p class="muted" id="msg">טוען…</p>
   <div id="main" hidden>
+    <details class="u" id="invite">
+      <summary><span style="font-weight:600">➕ הזמנת משתמש</span><span></span>
+        <span class="meta">יוצרים חשבון ומקבלים קישור לקביעת סיסמה. החשבונות עדיין סגורים לכולם, וכך מכניסים רק את מי שמזמינים.</span></summary>
+      <div class="panel" id="invite-panel"></div>
+    </details>
     <div class="bar">
       <input type="search" id="q" placeholder="חיפוש לפי מייל או שם" aria-label="חיפוש">
     </div>
@@ -84,6 +89,7 @@
     if (u.role === 'staff_blocked') t.push(['צוות חסום', 'blocked']);
     if (!u.is_admin && !String(u.role).startsWith('staff')) t.push(['הורה', '']);
     if (u.blocked) t.push(['חסום', 'blocked']);
+    if (u.no_pw) t.push(['הוזמן, עוד לא נכנס', 'pending']);
     return t;
   }
   function matches(u) {
@@ -210,6 +216,7 @@
 
   const ROLE_NAMES = { parent: 'הורה', staff: 'צוות', admin: 'מנהל' }, PERM_NAMES = { kits: 'ערכות', groups: 'קבוצות', reports: 'דוחות', '-': 'ללא' };
   function detail(x) {
+    if (x.action === 'invite') return ROLE_NAMES[x.detail] || x.detail;
     if (x.action === 'perms') return x.detail.split(',').map(k => PERM_NAMES[k] || k).join(', ');
     if (x.action !== 'role') return x.detail;
     try { const d = JSON.parse(x.detail); return [ROLE_NAMES[d.role] || d.role, d.role === 'staff' ? d.staff_name : '', d.role === 'staff' ? d.staff_kind : '', d.role === 'staff' ? d.staff_org : ''].filter(Boolean).join(' · '); }
@@ -234,6 +241,30 @@
       renderFilters(); render(); await loadLog();
     } catch (e) { $('msg').textContent = e.message; $('main').hidden = true; }
   }
+  function invitePanel() {
+    const email = el('input', { type: 'email', placeholder: 'name@example.com', dir: 'ltr', style: 'flex:1 1 220px' });
+    const role = el('select', {}, ...[['parent', 'הורה'], ['staff', 'צוות'], ['admin', 'מנהל']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    const name = el('input', { placeholder: 'שם שיוצג להורים', maxLength: 40 });
+    const kindSel = el('select', {}, ...KINDS.map(k => el('option', { value: k, textContent: k })));
+    const org = el('input', { placeholder: 'שם הגן או המוסד', maxLength: 60 });
+    const staffBox = el('div', { className: 'row', hidden: true, style: 'margin-top:8px' }, name, kindSel, org);
+    role.onchange = () => { staffBox.hidden = role.value !== 'staff'; };
+    const out = el('div'), err = el('p', { className: 'err' });
+    const go = btn('יצירת חשבון וקישור', async () => {
+      err.textContent = '';
+      try {
+        const d = await call('/api/admin/invite', 'POST', { email: email.value, role: role.value, staff_name: name.value, staff_kind: kindSel.value, staff_org: org.value });
+        const box = el('input', { className: 'link-box', readOnly: true, value: d.link });
+        out.replaceChildren(el('p', { className: 'muted', textContent: `החשבון נוצר. הקישור תקף ${d.days} ימים ולשימוש אחד. להעתיק ולשלוח בעצמך (וואטסאפ או מייל). הוא לא נשלח לשום מקום. מי שנכנס בו בוחר סיסמה ומאשר את התנאים.` }), box,
+          btn('העתקה', async () => { box.select(); try { await navigator.clipboard.writeText(d.link); } catch { document.execCommand('copy'); } }));
+        box.select(); email.value = ''; name.value = ''; org.value = '';
+        await load();
+      } catch (e) { err.textContent = e.message; }
+    }, 'btn small primary');
+    $('invite-panel').replaceChildren(el('div', { className: 'row', style: 'margin-top:10px' }, email, role, go), staffBox, err, out);
+  }
+  ACTIONS.invite = 'הזמנה';
+  invitePanel();
   $('q').oninput = render;
   load();
 </script>

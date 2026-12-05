@@ -677,6 +677,10 @@ html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch i
 .link-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
 .link-row > div:first-child { flex: 1; min-width: 140px; }
 .link-row .acc-switch { border-top: 0; padding: 0; font-size: 15px; }
+.staff-qr { width: 200px; max-width: 70vw; margin: 4px auto 8px; background: #fff; padding: 6px; border-radius: 12px; }
+.staff-qr svg { display: block; width: 100%; height: auto; }
+.staff-qr.big { width: 360px; max-width: 80vw; }
+.qr-modal { text-align: center; }
 .staff-code { font-size: 44px; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 12px; margin: 6px 0; border-radius: 16px; background: #EEF5EF; font-family: ui-monospace, Consolas, monospace; }
 .grp-in { font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); width: 140px; }
 .btn.small { padding: 4px 10px; font-size: 14px; min-height: 0; }

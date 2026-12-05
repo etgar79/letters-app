@@ -11,12 +11,13 @@ const ACC = {
 async function api(path, method = 'GET', body) {
   const r = await fetch(FEATURES.api + path, { method, headers: { 'Content-Type': 'application/json', ...(ACC.token ? { Authorization: 'Bearer ' + ACC.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
+  if (r.status === 428 && d.terms) termsModal(d.terms);  // the terms changed since this user agreed
   if (!r.ok) throw new Error(d.error || 'שגיאה');
   return d;
 }
 async function accountRefresh() {
   if (!FEATURES.accounts || !ACC.token) return;
-  try { ACC.me = await api('/api/me'); api('/api/ping', 'POST').catch(() => {}); syncBackups(); typeof refreshStaff === 'function' && refreshStaff(true); } catch (e) { ACC.me = null; ACC.token = null; }
+  try { ACC.me = await api('/api/me'); if (ACC.me.terms_ok === false) return termsModal(ACC.me.versions.terms); api('/api/ping', 'POST').catch(() => {}); syncBackups(); typeof refreshStaff === 'function' && refreshStaff(true); } catch (e) { ACC.me = null; ACC.token = null; }
 }
 const backupOn = kind => !!(FEATURES.accounts && ACC.me && ACC.me.backups && ACC.me.backups[kind]);
 
@@ -176,6 +177,27 @@ if (SETPW && FEATURES.accounts) {
   history.replaceState(null, '', location.pathname); // the code is not left in the address bar or history
   window.addEventListener('load', () => setTimeout(() => setPasswordModal(SETPW), 700));
 }
+// Re-consent: when the terms version changes, the account waits until the user agrees again (or signs out).
+function termsModal(version) {
+  if (document.getElementById('terms-modal')) return;
+  const agree = h('input', { type: 'checkbox' }), msg = h('p', { class: 'muted' });
+  const ok = h('button', { class: 'btn primary', disabled: true }, 'מאשר/ת וממשיכים');
+  agree.onchange = () => { ok.disabled = !agree.checked; };
+  const ov = modal(h('h2', { id: 'terms-modal' }, 'תנאי השימוש עודכנו'),
+    h('p', { class: 'muted' }, 'עדכנו את תנאי השימוש ומדיניות הפרטיות. כדי להמשיך להשתמש בחשבון ובגיבוי צריך לקרוא ולאשר את הנוסח החדש. האפליקציה עצמה במכשיר ממשיכה לעבוד גם בלי חשבון.'),
+    h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה ל', h('a', { href: 'terms.html', target: '_blank' }, 'תנאי השימוש ומדיניות הפרטיות המעודכנים'))),
+    msg, h('div', { class: 'btns' }, ok, h('button', { class: 'btn', onclick: async () => {
+      try { await api('/api/logout', 'POST'); } catch (e) { /* signed out anyway */ }
+      ACC.token = null; ACC.me = null; ov.remove(); location.reload();
+    } }, 'לא עכשיו, להתנתק')));
+  ok.onclick = async () => {
+    try {
+      await api('/api/terms', 'POST', { agree_terms: true, terms_version: version });
+      ov.remove(); await accountRefresh();
+    } catch (e) { msg.textContent = e.message; }
+  };
+}
+
 function setPasswordModal(code) {
   const pw = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password', placeholder: 'סיסמה חדשה (8 תווים לפחות)', class: 'acc-in' });
   const agree = h('input', { type: 'checkbox' }), msg = h('p', { class: 'muted' });

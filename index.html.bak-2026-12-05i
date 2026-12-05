@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f6f1e8">
+<title>אותיות</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<script src="fluent.js"></script>
+<script src="letters.js"></script>
+<script src="words-lib.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+<script src="games.js"></script>
+<script src="wordboard.js"></script>
+<script src="report.js"></script>
+<script src="features.js"></script>
+<script src="account.js"></script>
+<script src="staff.js"></script>
+<script src="recordall.js"></script>
+</body>
+</html>

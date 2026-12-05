@@ -176,6 +176,21 @@ function requestStaff() {
   document.body.append(ov);
 }
 
+// ---------- QR for the staff code (qrcode.js, MIT, Kazuhiko Arase; works offline) ----------
+function qrBox(text, cls) {
+  const box = h('div', { class: cls, role: 'img', 'aria-label': 'קוד QR לחיבור' });
+  try { const q = qrcode(0, 'M'); q.addData(text); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); }
+  catch (e) { return null; }
+  return box;
+}
+function showQr(text, code) {
+  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } }, h('div', { class: 'modal acc-modal qr-modal' },
+    h('h2', {}, 'סורקים במצלמה של הטלפון'), qrBox(text, 'staff-qr big'),
+    h('div', { class: 'staff-code', dir: 'ltr' }, code.slice(0, 4) + ' ' + code.slice(4)),
+    h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => ov.remove() }, 'סגירה'))));
+  document.body.append(ov);
+}
+
 // ---------- staff screen ----------
 async function staffScreen() {
   player.pause();
@@ -183,7 +198,7 @@ async function staffScreen() {
   try { [me, { kits }] = await Promise.all([api('/api/staff/me'), api('/api/staff/kits')]); }
   catch (e) { alert(e.message); return parentScreen(); }
   const groups = [...new Set(me.families.map(f => f.grp).filter(Boolean))];
-  const link = 'https://abc.1979.co.il/?staff=' + me.code;
+  const link = 'https://abc.1979.co.il/?' + (ACCOUNTS_PUBLIC ? '' : 'beta&') + 'staff=' + me.code;  // while accounts are in beta the link must turn them on
   const fmt = s => new Date(s * 1000).toLocaleDateString('he-IL');
   // the kit: words from this device (the staff member's own words, photos and recordings)
   const picks = new Set();
@@ -211,13 +226,15 @@ async function staffScreen() {
     h('div', { class: 'parent-top' }, h('h1', {}, `מסך צוות · ${me.name}`), h('button', { class: 'btn', onclick: parentScreen }, 'חזרה')),
     h('div', { class: 'card' }, h('h2', {}, 'הקוד שלך להורים'),
       h('div', { class: 'staff-code', dir: 'ltr' }, me.code.slice(0, 4) + ' ' + me.code.slice(4)),
-      h('p', { class: 'muted' }, 'ההורה מזין את הקוד באפליקציה: מסך הורה → גננת / קלינאית, ובוחר/ת אם לאשר. אפשר גם לשלוח קישור.'),
+      qrBox(link, 'staff-qr'),
+      h('p', { class: 'muted' }, 'ההורה סורק את הקוד במצלמה של הטלפון, או מזין את הקוד באפליקציה: מסך הורה → גננת / קלינאית. ההורה בוחר/ת אם לאשר. אפשר גם לשלוח קישור.'),
       h('div', { class: 'btns' },
         h('button', { class: 'btn primary', onclick: async () => {
           const text = `להתחבר אליי באפליקציית אותיות: ${link}`;
           if (navigator.share) { try { await navigator.share({ title: 'אותיות', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(text); alert('הקישור הועתק'); } catch (e) { prompt('להעתיק:', text); }
         } }, 'שליחת קישור להורים'),
+        h('button', { class: 'btn', onclick: () => showQr(link, me.code) }, 'הצגת QR גדול'),
         h('button', { class: 'btn', onclick: async () => { if (!confirm('ליצור קוד חדש? הקוד הישן יפסיק לעבוד לחיבורים חדשים. משפחות שכבר מחוברות נשארות.')) return; await api('/api/staff/code', 'POST'); staffScreen(); } }, 'קוד חדש'))),
     h('div', { class: 'card' }, h('h2', {}, `משפחות מחוברות: ${me.families.length}`),
       h('p', { class: 'muted' }, 'רואים רק את הכינוי שכל הורה בחר. אין גישה לילדים, להתקדמות או לתוכן של המשפחות. אפשר לשייך לקבוצה (למשל "גן חבצלת") כדי לשלוח רק לה.'),
