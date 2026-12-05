@@ -86,7 +86,7 @@ function sayKaraoke(w, el) {
   const run = ++karaokeRun;
   const light = g => el.letters.forEach(s => { const k = +s.dataset.g; s.classList.toggle('lit', k === g); s.classList.toggle('was', k < g); });
   const clear = () => el.letters.forEach(s => s.classList.remove('lit', 'was'));
-  const src = w.audio ? urlForBlob(w.id + ':a:' + w.audioV, w.audio) : vpath(w.audioFile);
+  const src = w.audio ? urlForBlob(w.id + ':a:' + w.audioV, w.audio) : (w.audioFile && recSrc('w:' + w.audioFile)) || vpath(w.audioFile);
   clear();
   const timed = (ms) => { for (let g = 0; g < el.n; g++) setTimeout(() => { if (run === karaokeRun) light(g); }, g * ms); setTimeout(() => { if (run === karaokeRun) clear(); }, el.n * ms + 500); };
   if (!S.sound || !src) { playWord(w); timed(420); return; }

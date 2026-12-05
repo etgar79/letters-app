@@ -634,3 +634,18 @@ html[data-motion=full] .today .big-choice.next { animation: next-glow 2.6s ease-
   .today .big-choice .big-icon { font-size: 10vw; }
   .today .big-label { font-size: 5.4vw; }
 }
+
+/* record everything in the parent's voice */
+.rec-tips { margin: 8px 0 14px; padding-inline-start: 20px; line-height: 1.7; }
+.rec-bar { height: 12px; border-radius: 6px; background: #E3EEE6; overflow: hidden; margin: 6px 0 14px; } .rec-bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .4s; }
+.rec-count { color: var(--muted); font-weight: 700; }
+.rec-item { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 6px 0 4px; }
+.rec-kind { font-size: 14px; font-weight: 700; color: #3F7A4E; background: #E3F1E6; border-radius: 999px; padding: 3px 12px; }
+.rec-glyph { font-family: var(--font); font-size: min(26vw, 120px); line-height: 1.1; color: var(--ink); }
+.rec-pic { width: min(40vw, 170px); height: min(40vw, 170px); border-radius: 50%; object-fit: cover; background: #F1F7F2; display: flex; align-items: center; justify-content: center; font-size: min(22vw, 100px); }
+.rec-say { font-family: var(--font); font-size: min(10vw, 46px); font-weight: 600; }
+.rec-row { display: flex; align-items: center; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.rec-big { width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--coral); color: #fff; font-size: 38px; box-shadow: 0 6px 0 #C55F53, 0 0 0 10px rgba(246, 201, 191, .4); }
+.rec-big.recording { background: #D9534F; animation: breathe 1.2s ease-in-out infinite; }
+.rec-state { min-height: 1.4em; }
+.rec-nav { justify-content: center; margin-top: 10px; }

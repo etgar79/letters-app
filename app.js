@@ -86,7 +86,7 @@ const playLetter = (l, then) => {
 };
 function playWord(w, then) {
   if (w.audio) return play(urlForBlob(w.id + ':a:' + w.audioV, w.audio), w.text, then);
-  play(vpath(w.audioFile), w.text, then);
+  play((w.audioFile && recSrc('w:' + w.audioFile)) || vpath(w.audioFile), w.text, then); // parent's recording wins over the ready voice
 }
 let actx;
 function chime(big) {
@@ -777,6 +777,8 @@ function parentScreen() {
     h('div', { class: 'parent-top' }, h('h1', {}, 'מסך הורה'), h('button', { class: 'btn', onclick: () => (children.length > 1 ? childPicker() : homeScreen()) }, 'חזרה למשחק')),
     h('div', { class: 'card' }, h('h2', {}, 'ילדים'),
       h('p', { class: 'muted' }, 'לכל ילד יש מילים, הגדרות והתקדמות משלו. ההגדרות למטה הן של הילד המסומן.'), kids),
+    typeof recordAllScreen === 'function' ? h('button', { class: 'snap', onclick: () => recordAllScreen() }, h('span', { class: 'snap-icon' }, '🎙'),
+      h('span', {}, h('b', {}, 'להקליט את הכל בקול שלך'), h('br'), h('small', {}, 'אותיות, צלילים ומילים ברצף. נשמר במכשיר וגובר על הקול המוכן'))) : null,
     typeof reportScreen === 'function' ? h('button', { class: 'snap', onclick: reportScreen }, h('span', { class: 'snap-icon' }, '📊'),
       h('span', {}, h('b', {}, 'דוח, המלצות וקלינאית תקשורת'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,

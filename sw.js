@@ -1,6 +1,6 @@
 // Offline: the app and the ready voice files are kept on the device after the first visit.
-const CACHE = 'letters-v8';
-const CORE = ['./', 'index.html', 'style.css', 'app.js', 'games.js', 'db.js', 'letters.js', 'words-lib.js', 'wordboard.js', 'report.js', 'features.js', 'account.js', 'img/yael.svg', 'fluent.js', 'fonts/fonts.css', 'fonts/fredoka-hebrew.woff2', 'fonts/assistant-hebrew.woff2', 'manifest.webmanifest', 'icon.svg', 'LICENSES.md'];
+const CACHE = 'letters-v9';
+const CORE = ['./', 'index.html', 'style.css', 'app.js', 'games.js', 'db.js', 'letters.js', 'words-lib.js', 'wordboard.js', 'report.js', 'features.js', 'account.js', 'recordall.js', 'img/yael.svg', 'fluent.js', 'fonts/fonts.css', 'fonts/fredoka-hebrew.woff2', 'fonts/assistant-hebrew.woff2', 'manifest.webmanifest', 'icon.svg', 'LICENSES.md'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
