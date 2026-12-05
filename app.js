@@ -743,10 +743,11 @@ function parentScreen() {
       seg('ניקוד', [true, false], S.niqqud, v => set('niqqud', v), v => (v ? 'עם' : 'בלי')),
       seg('צלילים וקול', [true, false], S.sound, v => set('sound', v), v => (v ? 'פועל' : 'כבוי'))),
     h('div', { class: 'card' }, h('h2', {}, 'קוד הורה וגיבוי'),
-      h('p', { class: 'muted' }, 'הכל שמור רק במכשיר הזה. הגיבוי הוא קובץ שאתה שומר בעצמך.'),
+      h('p', { class: 'muted' }, 'הכל שמור רק במכשיר הזה: מילים, תמונות, הקלטות והתקדמות. הגיבוי הוא קובץ אחד ששולחים לטלפון או ל-Drive, ומשחזרים ממנו בכל מכשיר.'),
       h('div', { class: 'btns' },
         h('button', { class: 'btn', onclick: () => pinPad(parentScreen, 'set') }, 'שינוי קוד הורה'),
-        h('button', { class: 'btn', onclick: exportData }, 'ייצוא לקובץ'),
+        h('button', { class: 'btn primary', onclick: () => exportData(true) }, 'שליחת גיבוי לטלפון / Drive'),
+        h('button', { class: 'btn', onclick: () => exportData(false) }, 'ייצוא לקובץ'),
         h('label', { class: 'btn' }, 'ייבוא מקובץ', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => importData(e.target.files[0]) })),
         h('button', { class: 'btn danger', onclick: resetAll }, 'איפוס מלא')))));
 }
@@ -1007,17 +1008,24 @@ const dataUrlToBlob = async u => (await fetch(u)).blob();
 const enc = async o => ({ ...o, photo: o.photo ? await blobToDataUrl(o.photo) : null, audio: o.audio ? await blobToDataUrl(o.audio) : null });
 const dec = async o => ({ ...o, photo: o.photo ? await dataUrlToBlob(o.photo) : null, audio: o.audio ? await dataUrlToBlob(o.audio) : null });
 
-async function exportData() {
+async function exportData(share = false) {
   const out = { app: 'letters-app', v: 2, at: new Date().toISOString(), pin: PIN, children: [], words: [], kv: {} };
   for (const c of children) {
     out.children.push(await enc(c));
     out.kv['settings:' + c.id] = await DB.get('settings:' + c.id);
     out.kv['letterStreak:' + c.id] = await DB.get('letterStreak:' + c.id);
+    for (const k of ['log:', 'stars:', 'stickers:', 'libHidden:']) out.kv[k + c.id] = await DB.get(k + c.id); // report, stars, stickers, hidden words
   }
   for (const w of await DB.allWords()) out.words.push(await enc(w));
   out.recs = {}; for (const [k, b] of Object.entries(REC)) out.recs[k] = await blobToDataUrl(b);
   out.voicefix = FIX;
-  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })), download: `אותיות-גיבוי-${out.at.slice(0, 10)}.json` });
+  const name = `אותיות-גיבוי-${out.at.slice(0, 10)}.json`, blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+  // On a phone/tablet: the system share sheet (WhatsApp to yourself, Drive, mail). Otherwise a normal download.
+  if (share && navigator.canShare) {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'גיבוי אותיות' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
 }
 async function importData(file) {
