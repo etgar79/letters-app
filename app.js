@@ -2,8 +2,9 @@
 // Letters app: calm, predictable, errorless. All data stays on this device.
 
 const $app = document.getElementById('app');
-const DEFAULTS = { options: 4, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'soft', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board'] };
+const DEFAULTS = { options: 4, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'soft', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board', 'words', 'letterpages'] };
 const MASTERED = 6;         // first-try correct answers in a row: 3 with a hint that fades, then 3 with no hint
+let LIBHIDE = [];            // built-in bank words the parent hid for this child
 let S = null;               // settings
 let letterStreak = {};      // progress per letter
 let words = [];             // word records of the current child
@@ -116,9 +117,25 @@ async function loadChild(c) {
   // New games show up once for children made before them; after that the parent's choice stays.
   if (!S.games2) { S.games = [...new Set([...(S.games || []), 'build', 'bubbles', 'memory'])]; S.games2 = true; await DB.set('settings:' + c.id, S); }
   if (!S.games3) { S.games = [...new Set([...(S.games || []), 'feed', 'sort', 'trace', 'board'])]; S.games3 = true; await DB.set('settings:' + c.id, S); }
+  if (!S.games4) { S.games = [...new Set([...(S.games || []), 'words', 'letterpages'])]; S.games4 = true; await DB.set('settings:' + c.id, S); }
   letterStreak = (await DB.get('letterStreak:' + c.id)) || {};
+  LIBHIDE = (await DB.get('libHidden:' + c.id)) || [];
   words = (await DB.allWords()).filter(w => w.childId === c.id);
   words.sort((a, b) => a.order - b.order);
+  // New ready word (יעל) for children made before it: it waits in the queue like any new word.
+  if (!words.some(w => stripNiqqud(w.text) === 'יעל')) {
+    const sw = STARTER_WORDS.find(x => x.key === 'yael');
+    const w = { id: uid(), childId: c.id, text: sw.text, emoji: sw.emoji, img: sw.img, audioFile: sw.audioFile, photo: null, audio: null,
+      status: 'queue', streak: 0, order: words.length ? Math.max(...words.map(x => x.order)) + 1 : 0 };
+    await DB.putWord(w); words.push(w);
+    await promoteIfRoom();
+  }
+}
+// A word's picture: the parent's photo, a ready picture file, or the emoji.
+function wordImg(w, cls) {
+  if (w.photo) return h('img', { class: cls, src: urlForBlob(w.id + ':p:' + w.photoV, w.photo), alt: '' });
+  if (w.img) return h('img', { class: cls + ' drawn', src: w.img, alt: '' });
+  return h('div', { class: cls + ' emoji' }, w.emoji || '❔');
 }
 // New child: their own name and photo become the first word, then the starter words wait in the queue.
 async function createChild({ name, photo, audio, demo }) {
@@ -130,7 +147,7 @@ async function createChild({ name, photo, audio, demo }) {
   // A quick try (demo) has no real name, so no name-word: only the ready starter words.
   if (!demo) await DB.putWord({ id: uid(), childId: c.id, text: name, emoji: '🙂', photo, photoV: c.photoV, audio, audioV: c.audioV, audioFile: null, status: 'active', streak: 0, order: order++ });
   for (const sw of STARTER_WORDS) {
-    await DB.putWord({ id: uid(), childId: c.id, text: sw.text, emoji: sw.emoji, audioFile: sw.audioFile, photo: null, audio: null,
+    await DB.putWord({ id: uid(), childId: c.id, text: sw.text, emoji: sw.emoji, img: sw.img, audioFile: sw.audioFile, photo: null, audio: null,
       status: order < S.activeMax ? 'active' : 'queue', streak: 0, order: order++ });
   }
   await loadChild(c);
@@ -351,6 +368,7 @@ let G = null;
 function usableWords() { return words.filter(w => w.status !== 'paused'); }
 
 function startGame(type) {
+  typeof track === 'function' && track({ k: 'start', g: type });
   if (GAMES[type] && GAMES[type].start) return GAMES[type].start(); // games with their own screen (games.js)
   G = { type, n: 0, last: null, combo: 0 };
   nextTrial();
@@ -401,8 +419,7 @@ function wordTrial() {
     say: () => playWord(target),
     label: w => show(w.text),
     prompt: () => h('div', { class: 'picture-wrap' },
-      target.photo ? h('img', { class: 'picture', src: urlForBlob(target.id + ':p:' + target.photoV, target.photo), alt: '' })
-                   : h('div', { class: 'picture emoji' }, target.emoji || '❔'),
+      wordImg(target, 'picture'),
       h('button', { class: 'speaker', 'aria-label': 'להשמיע שוב', onclick: () => playWord(target) }, '🔊')),
     onRight: async first => {
       target.streak = first ? target.streak + 1 : Math.min(target.streak, 2);
@@ -435,8 +452,7 @@ function gapTrial() {
     say: () => playWord(target),
     label: c => c,
     prompt: () => h('div', { class: 'picture-wrap' },
-      target.photo ? h('img', { class: 'picture small', src: urlForBlob(target.id + ':p:' + target.photoV, target.photo), alt: '' })
-                   : h('div', { class: 'picture small emoji' }, target.emoji || '❔'),
+      wordImg(target, 'picture small'),
       h('div', { class: 'gap-word', dir: 'rtl' }, box, show(rest)),
       h('button', { class: 'speaker', 'aria-label': 'להשמיע שוב', onclick: () => playWord(target) }, '🔊')),
     onRight: async first => {
@@ -487,6 +503,8 @@ function nextTrial() {
   // Hint mode (parent): full = glow + dim the rest; soft = a light frame only; off = nothing until a wrong answer.
   const mode = S.hint || 'soft';
   let hint = mode === 'off' ? 0 : mode === 'soft' ? Math.min(hintFor(T.streak), 1) : hintFor(T.streak), first = true, done = false;
+  const hint0 = hint;
+  const trackIt = () => (G.type === 'word' ? T.target.text : G.type === 'gap' ? T.item.text : G.type === 'syl' ? 'syl:' + sylParts(T.target)[0] : T.target);
 
   const choices = T.options.map(o => h('button', { class: 'choice' + (G.type === 'word' ? ' word' : G.type === 'syl' ? ' syl' : ''), dir: 'rtl' }, T.label(o)));
   const applyHint = () => choices.forEach((b, i) => {
@@ -508,6 +526,7 @@ function nextTrial() {
     const o = T.options[i];
     if (o === T.target) {
       done = true;
+      typeof track === 'function' && track({ k: 'ans', g: G.type, it: trackIt(), ok: first, h: hint0 > 0 });
       b.classList.add('right');
       chime(first && hint === 0);
       if (first) G.combo = (G.combo || 0) + 1;
@@ -526,11 +545,11 @@ function nextTrial() {
       first = false; hint = mode === 'full' ? 3 : 2; applyHint(); G.combo = 0;
       locked = true;
       const peek = G.type === 'word' ? h('div', { class: 'peek' },
-        o.photo ? h('img', { src: urlForBlob(o.id + ':p:' + o.photoV, o.photo), alt: '' }) : h('span', { class: 'peek-emoji' }, o.emoji || '❔'),
+        o.photo || o.img ? wordImg(o, 'peek-img') : h('span', { class: 'peek-emoji' }, o.emoji || '❔'),
         h('span', { class: 'peek-word' }, show(o.text))) : null;
       if (peek) b.append(peek);
       b.classList.add('chosen');
-      const release = () => { if (!locked) return; locked = false; if (peek) peek.remove(); b.classList.remove('chosen'); };
+      const release = () => { if (!locked) return; locked = false; if (peek) peek.remove(); b.classList.remove('chosen'); fadeAway(b); };
       const t0 = Date.now(); // the picture stays at least 2 s, also with the sound off
       sayOpt(o, () => speakTryAgain(() => setTimeout(() => { release(); setTimeout(T.say, 250); }, Math.max(0, 2000 - (Date.now() - t0)))));
       setTimeout(release, 9000);
@@ -547,12 +566,22 @@ function nextTrial() {
   setTimeout(T.say, 350);
 }
 
+// A wrong choice softly shrinks and fades; its place stays empty so the other buttons do not move.
+function fadeAway(el) { el.disabled = true; el.classList.add('gone'); }
 function endScreen() {
   chime(true);
+  const type = G && G.type;
+  typeof track === 'function' && track({ k: 'end', g: type });
+  const starN = h('span', { class: 'end-count' });
   screen(h('section', { class: 'end' },
-    h('div', { class: 'end-mark' }, '⭐'),
-    h('div', { class: 'end-text' }, 'סִיַּמְנוּ!'),
-    h('button', { class: 'end-btn', onclick: homeScreen }, '🏠')));
+    h('div', { class: 'end-hero', 'aria-hidden': 'true' }, h('span', { class: 'end-friend' }, '🦔'), h('span', { class: 'end-wave' }, '👋')),
+    h('div', { class: 'end-text' }, show('סִיַּמְנוּ!'), h('br'), show('כָּל הַכָּבוֹד!')),
+    h('div', { class: 'end-mark' }, '⭐', starN),
+    h('div', { class: 'end-btns' },
+      type && GAMES[type] ? h('button', { class: 'end-btn wide', onclick: () => startGame(type) }, h('span', { class: 'end-ic' }, '🔁'), h('span', {}, show('עוֹד פַּעַם'))) : null,
+      h('button', { class: 'end-btn wide', onclick: homeScreen }, h('span', { class: 'end-ic' }, '🏠'), h('span', {}, show('הַבַּיְתָה'))))));
+  // One more star for every finished round (kept per child).
+  DB.get('stars:' + child.id).then(n => { n = (n || 0) + 1; DB.set('stars:' + child.id, n); starN.textContent = ' ' + n; });
   speakDone();
   fireworks(2600);
   celebrate();
@@ -681,6 +710,9 @@ function parentScreen() {
     h('div', { class: 'parent-top' }, h('h1', {}, 'מסך הורה'), h('button', { class: 'btn', onclick: () => (children.length > 1 ? childPicker() : homeScreen()) }, 'חזרה למשחק')),
     h('div', { class: 'card' }, h('h2', {}, 'ילדים'),
       h('p', { class: 'muted' }, 'לכל ילד יש מילים, הגדרות והתקדמות משלו. ההגדרות למטה הן של הילד המסומן.'), kids),
+    typeof reportScreen === 'function' ? h('button', { class: 'snap', onclick: reportScreen }, h('span', { class: 'snap-icon' }, '📊'),
+      h('span', {}, h('b', {}, 'דוח, המלצות וקלינאית תקשורת'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
+    typeof accountCard === 'function' ? accountCard() : null,
     h('button', { class: 'snap', onclick: () => wordEditor(null, true) },
       h('span', { class: 'snap-icon' }, '📷'),
       h('span', {}, h('b', {}, 'צלם ולמד'), h('br'), h('small', {}, 'מצלמים משהו מהבית, כותבים מה זה, מקליטים – והוא נכנס למשחק'))),
@@ -688,6 +720,7 @@ function parentScreen() {
       h('p', { class: 'muted' }, 'עוצר מילים: רק המילים ה"פעילות" נלמדות. מילה שנלמדה (6 פעמים נכון ברצף, 3 האחרונות בלי רמז) עוברת ל"חזרה", והבאה בתור נכנסת לבד.'),
       groups),
     voicesCard(),
+    typeof libCard === 'function' ? libCard() : null,
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, 'אותיות פעילות'),
         h('div', { class: 'btns' },
           h('button', { class: 'btn', onclick: async () => { S.letters = LETTERS.map(l => l.ch); await saveSettings(); parentScreen(); } }, 'כל האותיות'),
@@ -705,6 +738,7 @@ function parentScreen() {
       seg('אנימציות', ['full', 'calm', 'off'], motion(), v => set('motion', v), v => ({ full: 'מלא', calm: 'רגוע', off: 'כבוי' })[v]),
       seg('זיקוקים', [3, 5, 0], S.fireworks ?? 3, v => set('fireworks', v), v => (v ? `כל ${v} הצלחות` : 'כבוי')),
       multi('משחקים במסך הבית', Object.keys(GAMES), S.games || DEFAULTS.games, v => set('games', v), k => GAMES[k].name, 1),
+      seg('לוח מילים ודפי אותיות', ['all', 'letters'], S.wordsFilter || 'all', v => set('wordsFilter', v), v => (v === 'all' ? 'כל המילים' : 'רק מהאותיות הפעילות')),
       multi('תנועות בהברות', Object.keys(SYL_VOWELS), S.vowels || DEFAULTS.vowels, v => set('vowels', v), k => SYL_VOWELS[k], 1),
       seg('ניקוד', [true, false], S.niqqud, v => set('niqqud', v), v => (v ? 'עם' : 'בלי')),
       seg('צלילים וקול', [true, false], S.sound, v => set('sound', v), v => (v ? 'פועל' : 'כבוי'))),
@@ -724,7 +758,7 @@ async function rebalance() {
 }
 
 function thumb(w) {
-  return w.photo ? h('img', { class: 'thumb', src: urlForBlob(w.id + ':p:' + w.photoV, w.photo), alt: '' }) : h('span', { class: 'thumb emoji' }, w.emoji || '❔');
+  return w.photo || w.img ? wordImg(w, 'thumb') : h('span', { class: 'thumb emoji' }, w.emoji || '❔');
 }
 
 function wordRow(w) {

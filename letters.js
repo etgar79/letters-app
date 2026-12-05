@@ -53,5 +53,6 @@ const STARTER_WORDS = [
   { key: 'tapuach', text: 'תַּפּוּחַ', emoji: '🍎' },
   { key: 'shemesh', text: 'שֶׁמֶשׁ', emoji: '☀️' },
   { key: 'sefer', text: 'סֵפֶר', emoji: '📖' },
+  { key: 'yael', text: 'יָעֵל', emoji: '🐐', img: 'img/yael.svg' },
 ];
 STARTER_WORDS.forEach(w => { w.audioFile = `words/${w.key}.mp3`; });

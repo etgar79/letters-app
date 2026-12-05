@@ -12,23 +12,34 @@
   td, th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: start; font-size: 20px; }
   th { font-size: 15px; color: var(--muted); }
   td.big { font-size: 30px; font-weight: 700; }
+  tr.new td { background: #fff6d6; }
+  .note { background: #fff6d6; border: 2px solid #f3e2b0; border-radius: 14px; padding: 10px 14px; margin: 10px 0; font-size: 17px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>בדיקת קולות</h1>
   <p class="muted">לשמוע כל קובץ בשני הקולות. מה שנשמע לא נכון: לכתוב לי ואייצר מחדש, או להקליט בקול שלך במסך ההורה.</p>
+  <div class="note">⭐ <b>לשמוע ולאשר (5.12):</b> שמות האותיות ש, ט, ג, צ, ר, ת הוקלטו מחדש. למשל ש נשמעה "שיין", ועכשיו "שִׁין" קצר. הגרסה הקודמת נמצאת בעמודה "חלופי". נוספו המילה <b>יָעֵל</b> ומאגר של כ-110 מילים ללוח המילים ולדפי האותיות. השורות הצהובות הן מה שחדש, והמתוקנות מופיעות ראשונות.</div>
   <table id="t"><tr><th>כתוב</th><th>מנוקד</th><th>הילה</th><th>הילה חלופי</th><th>אברי</th><th>אברי חלופי</th></tr></table>
 </div>
 <script src="letters.js"></script>
+<script src="words-lib.js"></script>
 <script>
   const t = document.getElementById('t');
   const a = new Audio();
   const btn = (v, p) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '▶'; b.onclick = () => { a.src = `audio/${v}/${p}`; a.play(); }; return b; };
   const items = LETTERS.map(l => [l.ch, l.name, l.audio]).concat(STARTER_WORDS.map(w => [stripNiqqud(w.text), w.text, w.audioFile]), [['סיימנו', 'סיימנו! כל הכבוד!', 'ui/done.mp3'], ['ננסה שוב', 'נְנַסֶּה שׁוּב', 'ui/again.mp3']],
     Object.keys(SYL_VOWELS).flatMap(v => SYL_BASE.split('').map(ch => [sylText(ch, v), SYL_VOWELS[v], sylAudio(ch, v)])));
+  const NEW = new Set(['letters/03.mp3', 'letters/09.mp3', 'letters/18.mp3', 'letters/20.mp3', 'letters/21.mp3', 'letters/22.mp3', 'letters/27.mp3', 'words/yael.mp3']);
+  const inStarter = new Set(STARTER_WORDS.map(w => w.audioFile));
+  const lib = LIBRARY.filter(w => !inStarter.has(w.audioFile)).map(w => [stripNiqqud(w.text), w.text, w.audioFile]);
+  const fixed = items.filter(x => NEW.has(x[2]));
+  items.unshift(...fixed);
+  items.push(...lib);
   for (const [plain, nq, p] of items) {
     const tr = t.insertRow();
+    if (NEW.has(p) || lib.some(x => x[2] === p)) tr.className = 'new';
     tr.insertCell().textContent = plain; tr.cells[0].className = 'big';
     tr.insertCell().textContent = nq;
     for (const v of ['hila', 'hila/alt', 'avri', 'avri/alt']) tr.insertCell().append(btn(v, p));

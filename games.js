@@ -17,7 +17,7 @@ const letterOf = ch => LETTERS.find(l => l.ch === ch);
 const sayLetter = ch => { const L = letterOf(ch); if (L) playLetter(L); };
 const hintMode = () => S.hint || 'soft';
 const startHint = streak => (hintMode() === 'off' ? 0 : hintMode() === 'soft' ? Math.min(hintFor(streak), 1) : hintFor(streak));
-const pic = (w, cls) => (w.photo ? h('img', { class: cls, src: urlForBlob(w.id + ':p:' + w.photoV, w.photo), alt: '' }) : h('div', { class: cls + ' emoji' }, w.emoji || '❔'));
+const pic = (w, cls) => wordImg(w, cls);
 function topbar(n, total) {
   return h('div', { class: 'topbar' }, h('button', { class: 'home-btn', 'aria-label': 'בית', onclick: homeScreen }, '🏠'),
     h('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => h('span', { class: i < n - 1 ? 'dot done' : i === n - 1 ? 'dot now' : 'dot' }))));
@@ -266,6 +266,7 @@ function feedRound() {
         setTimeout(() => face.classList.add('munch'), 350);
         chime(first); goodAnswer(first); cheer();
         letterStreak[target] = first ? (letterStreak[target] || 0) + 1 : Math.min(letterStreak[target] || 0, 2);
+        typeof track === 'function' && track({ k: 'ans', g: 'feed', it: target, ok: first, h: !!hint0 });
         await saveProgress();
         const game = G; let went = false;
         const go = () => { if (went) return; went = true; if (G === game && stillHere('feed')) feedRound(); };
@@ -276,8 +277,8 @@ function feedRound() {
         b.classList.add('wobble'); setTimeout(() => b.classList.remove('wobble'), 500);
         cookies.forEach(x => x.classList.toggle('hint-2', x.textContent === target));
         const L = letterOf(ch);
-        play(recSrc('letter:' + ch) || vpath(L.audio), L.name, () => speakTryAgain(() => { locked = false; sayLetter(target); }));
-        setTimeout(() => { locked = false; }, 8000);
+        play(recSrc('letter:' + ch) || vpath(L.audio), L.name, () => speakTryAgain(() => { locked = false; fadeAway(b); sayLetter(target); }));
+        setTimeout(() => { locked = false; fadeAway(b); }, 8000);
       }
     });
     return b;
@@ -312,6 +313,7 @@ function sortGame() {
   const next = () => {
     if (G.n >= items.length) return endScreen();
     cur = items[G.n]; first = true; drawDots();
+    baskets.forEach(b => { b.disabled = false; b.classList.remove('gone', 'hint-2'); });
     const want = firstLetter(cur.text);
     baskets.forEach(b => b.classList.toggle('hint-1', startHint(cur.sortStreak || 0) > 0 && b.querySelector('.basket-letter').textContent === want));
     stage.replaceChildren(h('div', { class: 'sort-card' }, pic(cur, 'picture small'),
@@ -323,10 +325,11 @@ function sortGame() {
     const want = firstLetter(cur.text);
     if (ch === want) {
       locked = true;
-      inside.append(cur.photo ? h('img', { class: 'mini', src: urlForBlob(cur.id + ':p:' + cur.photoV, cur.photo), alt: '' }) : h('span', { class: 'mini emoji' }, cur.emoji || '❔'));
+      inside.append(cur.photo || cur.img ? wordImg(cur, 'mini') : h('span', { class: 'mini emoji' }, cur.emoji || '❔'));
       stage.replaceChildren();
       chime(first); goodAnswer(first);
       cur.sortStreak = first ? (cur.sortStreak || 0) + 1 : Math.min(cur.sortStreak || 0, 2);
+      typeof track === 'function' && track({ k: 'ans', g: 'sort', it: cur.text, ok: first });
       await DB.putWord(cur);
       sayLetter(ch);
       G.n++;
@@ -336,8 +339,8 @@ function sortGame() {
       first = false; G.combo = 0; locked = true;
       el.classList.add('wobble'); setTimeout(() => el.classList.remove('wobble'), 500);
       baskets.forEach(b => b.classList.toggle('hint-2', b.querySelector('.basket-letter').textContent === want));
-      sayLetter(ch); setTimeout(() => speakTryAgain(() => { locked = false; playWord(cur); }), 1100);
-      setTimeout(() => { locked = false; }, 8000);
+      sayLetter(ch); setTimeout(() => speakTryAgain(() => { locked = false; fadeAway(el); playWord(cur); }), 1100);
+      setTimeout(() => { locked = false; fadeAway(el); }, 8000);
     }
   };
   screen(h('section', { class: 'game sort' },
@@ -408,7 +411,12 @@ function boardGame() {
   const pics = h('div', { class: 'board-pic' });
   const keys = SYL_BASE.split('').map(ch => {
     const b = h('button', { class: 'bkey', dir: 'rtl' }, ch);
+    let lp = null, longDone = false;
+    b.addEventListener('pointerdown', () => { longDone = false; lp = setTimeout(() => { longDone = true; if (typeof letterPage === 'function') letterPage(ch); }, 700); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, () => clearTimeout(lp)));
+    b.addEventListener('contextmenu', e => e.preventDefault());
     b.addEventListener('click', () => {
+      if (longDone) return;
       b.classList.remove('jump'); void b.offsetWidth; b.classList.add('jump');
       const w = shuffle(usableWords().filter(x => firstLetter(x.text) === ch))[0];
       const L = letterOf(ch);
@@ -434,7 +442,7 @@ async function stickerReward(endSection) {
   const e = STICKERS[Math.floor(Math.random() * STICKERS.length)];
   list.push({ e, x: null, y: null }); // not placed yet: it waits in her hand on the album page
   await DB.set(stickersKey(), list);
-  endSection.insertBefore(h('button', { class: 'new-sticker', 'aria-label': 'מדבקה חדשה', onclick: albumScreen }, e), endSection.querySelector('.end-btn'));
+  endSection.insertBefore(h('button', { class: 'new-sticker', 'aria-label': 'מדבקה חדשה', onclick: albumScreen }, e), endSection.querySelector('.end-btns'));
 }
 async function albumScreen() {
   player.pause();
