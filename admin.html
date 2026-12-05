@@ -8,83 +8,234 @@
 <link rel="stylesheet" href="style.css">
 <style>
   body { user-select: text; }
-  .wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
-  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 14px; overflow: hidden; }
-  td, th { padding: 10px; border-bottom: 1px solid var(--line); text-align: start; font-size: 16px; }
-  th { color: var(--muted); font-size: 14px; }
-  tr.blocked td { opacity: .5; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .bar input[type=search] { flex: 1 1 220px; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+  .chip { font: inherit; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .chip[aria-pressed=true] { background: var(--ink, #333); color: var(--card, #fff); border-color: transparent; }
+  .u { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 8px 0; }
+  .u > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .u > summary::-webkit-details-marker { display: none; }
+  .u .em { font-weight: 600; direction: ltr; text-align: start; unicode-bidi: plaintext; overflow-wrap: anywhere; }
+  .u .meta { color: var(--muted); font-size: 14px; grid-column: 1 / -1; }
+  .tag { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--line); white-space: nowrap; align-self: start; }
+  .tag.pending { background: #ffe9b3; color: #5a4300; }
+  .tag.blocked { background: #f6c9c9; color: #6b1010; }
+  .tag.admin { background: #cfe3ff; color: #0d2f5c; }
+  .u.isblocked > summary { opacity: .6; }
+  .panel { padding: 4px 14px 14px; border-top: 1px solid var(--line); }
+  .panel h3 { font-size: 15px; margin: 14px 0 6px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row input, .row select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: inherit; }
+  .row label { display: inline-flex; gap: 6px; align-items: center; }
+  .link-box { direction: ltr; font-size: 13px; width: 100%; padding: 8px; border-radius: 10px; border: 1px dashed var(--line); background: var(--bg, #fff); color: inherit; }
+  .err { color: #b3261e; }
+  .log { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--card); border-radius: 14px; overflow: hidden; }
+  .log td, .log th { padding: 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+  .log td.ltr { direction: ltr; text-align: end; }
+  dialog { border: none; border-radius: 16px; padding: 20px; max-width: 420px; width: calc(100% - 32px); background: var(--card); color: inherit; }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>ניהול משתמשים</h1>
+  <p class="muted">כאן רואים פרטי חשבון בלבד. הקלטות, תמונות ושמות ילדים לא מגיעים לדף הזה.</p>
   <p class="muted" id="msg">טוען…</p>
-  <table id="t" hidden><thead><tr><th>מייל</th><th>נרשם</th><th>פעילות אחרונה</th><th>מצב</th><th></th></tr></thead><tbody></tbody></table>
-  <h2 style="margin-top:28px">צוות (גננות וקלינאיות)</h2>
-  <p class="muted" id="smsg">רק כאן מאשרים חשבון צוות. רואים כמה משפחות מחוברות, בלי שום תוכן של משפחות.</p>
-  <table id="st" hidden><thead><tr><th>שם שמוצג להורים</th><th>מייל</th><th>מצב</th><th>משפחות</th><th></th></tr></thead><tbody></tbody></table>
+  <div id="main" hidden>
+    <div class="bar">
+      <input type="search" id="q" placeholder="חיפוש לפי מייל או שם" aria-label="חיפוש">
+    </div>
+    <div class="bar" id="filters" role="group" aria-label="סינון לפי תפקיד"></div>
+    <div id="list"></div>
+    <h2 style="margin-top:28px">יומן פעולות מנהל</h2>
+    <table class="log"><thead><tr><th>מתי</th><th>מי</th><th>פעולה</th><th>על מי</th></tr></thead><tbody id="log"></tbody></table>
+  </div>
   <p><a class="btn" href="./">חזרה לאפליקציה</a></p>
 </div>
+<dialog id="dlg"></dialog>
 <script src="features.js"></script>
 <script>
-  // The server checks admin rights on every call; this page only shows what the server allows.
+  // The server checks admin rights on every call. This page only shows what the server allows.
   const token = localStorage.getItem('acc-token');
-  const msg = document.getElementById('msg'), table = document.getElementById('t'), body = table.tBodies[0];
-  const fmt = s => (s ? new Date(s * 1000).toLocaleString('he-IL') : '—');
-  async function call(path, method = 'GET') {
-    const r = await fetch(FEATURES.api + path, { method, headers: { Authorization: 'Bearer ' + token } });
+  const $ = id => document.getElementById(id);
+  const fmt = s => (s ? new Date(s * 1000).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+  const btn = (t, f, cls = 'btn small') => el('button', { className: cls, textContent: t, onclick: f });
+  async function call(path, method = 'GET', body) {
+    const r = await fetch(FEATURES.api + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'שגיאה');
     return d;
   }
+  const KINDS = ['גננת', 'קלינאית תקשורת', 'אחר'];
+  const PERMS = [['kits', 'רשאי לשלוח ערכות'], ['groups', 'רשאי ליצור קבוצות'], ['reports', 'רשאי לראות דוחות שההורה שיתף (בהמשך)']];
+  const ACTIONS = { role: 'שינוי תפקיד', perms: 'הרשאות', reset_link: 'קישור איפוס סיסמה', delete: 'מחיקה', block: 'חסימה', unblock: 'שחרור',
+    staff_approve: 'אישור צוות', staff_remove: 'דחייה או הסרת צוות', staff_block: 'חסימת צוות', staff_unblock: 'שחרור צוות' };
+  const FILTERS = [['all', 'הכל'], ['parent', 'הורים'], ['staff', 'צוות'], ['pending', 'ממתינים לאישור'], ['admin', 'מנהלים'], ['blocked', 'חסומים']];
+  let users = [], me = 0, filter = 'all', open = new Set();
+
+  const kind = u => u.is_admin ? 'admin' : String(u.role).startsWith('staff') ? 'staff' : 'parent';
+  function tags(u) {
+    const t = [];
+    if (u.is_admin) t.push(['מנהל', 'admin']);
+    if (u.role === 'staff') t.push([u.staff_kind || 'צוות', '']);
+    if (u.role === 'staff_pending') t.push(['ממתין לאישור צוות', 'pending']);
+    if (u.role === 'staff_blocked') t.push(['צוות חסום', 'blocked']);
+    if (!u.is_admin && !String(u.role).startsWith('staff')) t.push(['הורה', '']);
+    if (u.blocked) t.push(['חסום', 'blocked']);
+    return t;
+  }
+  function matches(u) {
+    const q = $('q').value.trim().toLowerCase();
+    if (q && !`${u.email} ${u.staff_name || ''} ${u.staff_org || ''}`.toLowerCase().includes(q)) return false;
+    if (filter === 'all') return true;
+    if (filter === 'pending') return u.role === 'staff_pending';
+    if (filter === 'blocked') return u.blocked || u.role === 'staff_blocked';
+    return kind(u) === filter;
+  }
+
+  async function act(fn) {
+    try { await fn(); await load(); } catch (e) { alert(e.message); }
+  }
+
+  function panel(u) {
+    const p = el('div', { className: 'panel' });
+    const self = u.id === me;
+    // role
+    const roleSel = el('select', { 'ariaLabel': 'תפקיד' }, ...[['parent', 'הורה'], ['staff', 'צוות'], ['admin', 'מנהל']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    roleSel.value = kind(u);
+    const name = el('input', { placeholder: 'שם שיוצג להורים', value: u.staff_name || '', maxLength: 40 });
+    const kindSel = el('select', {}, ...KINDS.map(k => el('option', { value: k, textContent: k })));
+    kindSel.value = u.staff_kind || 'גננת';
+    const org = el('input', { placeholder: 'שם הגן או המוסד', value: u.staff_org || '', maxLength: 60 });
+    const staffBox = el('div', { className: 'row' }, name, kindSel, org);
+    const sync = () => { staffBox.hidden = roleSel.value !== 'staff'; };
+    roleSel.onchange = sync; sync();
+    p.append(el('h3', { textContent: 'תפקיד' }), el('div', { className: 'row' }, roleSel,
+      btn('שמירת תפקיד', () => act(() => call(`/api/admin/users/${u.id}/role`, 'POST', { role: roleSel.value, staff_name: name.value, staff_kind: kindSel.value, staff_org: org.value })), 'btn small primary')), staffBox);
+    if (u.is_admin) p.append(el('p', { className: 'muted', textContent: 'אי אפשר להוריד את המנהל האחרון. קודם ממנים מנהל נוסף.' }));
+    // staff request
+    if (u.role === 'staff_pending') p.append(el('h3', { textContent: 'בקשת צוות' }), el('div', { className: 'row' },
+      btn('אישור', () => act(() => call(`/api/admin/staff/${u.id}/approve`, 'POST')), 'btn small primary'),
+      btn('דחייה', () => act(() => call(`/api/admin/staff/${u.id}/remove`, 'POST')))));
+    if (u.role === 'staff' || u.role === 'staff_blocked') {
+      p.append(el('h3', { textContent: `הרשאות צוות · ${u.families} משפחות מחוברות` }));
+      const row = el('div', { className: 'row' });
+      for (const [k, t] of PERMS) {
+        const cb = el('input', { type: 'checkbox', checked: u.staff_perms.includes(k) });
+        cb.onchange = () => act(() => call(`/api/admin/users/${u.id}/perms`, 'POST', { perms: [...row.querySelectorAll('input:checked')].map(x => x.dataset.k) }));
+        cb.dataset.k = k;
+        row.append(el('label', {}, cb, t));
+      }
+      p.append(row, el('div', { className: 'row', style: 'margin-top:8px' },
+        u.role === 'staff' ? btn('חסימת חשבון הצוות', () => act(() => call(`/api/admin/staff/${u.id}/block`, 'POST')))
+                           : btn('שחרור חשבון הצוות', () => act(() => call(`/api/admin/staff/${u.id}/unblock`, 'POST')))));
+    }
+    // access
+    p.append(el('h3', { textContent: 'גישה' }));
+    const linkOut = el('div');
+    p.append(el('div', { className: 'row' },
+      self ? null : btn(u.blocked ? 'שחרור חסימה' : 'חסימת כניסה', () => act(() => call(`/api/admin/users/${u.id}/${u.blocked ? 'unblock' : 'block'}`, 'POST'))),
+      btn('קישור לאיפוס סיסמה', async () => {
+        try {
+          const d = await call(`/api/admin/users/${u.id}/reset`, 'POST');
+          const box = el('input', { className: 'link-box', readOnly: true, value: d.link });
+          linkOut.replaceChildren(el('p', { className: 'muted', textContent: `הקישור תקף ${d.minutes} דקות ולשימוש אחד. להעתיק ולשלוח למשתמש בעצמך. הוא לא נשלח לשום מקום.` }), box,
+            btn('העתקה', async () => { box.select(); try { await navigator.clipboard.writeText(d.link); } catch { document.execCommand('copy'); } }));
+          box.select();
+        } catch (e) { alert(e.message); }
+      })), linkOut);
+    if (!self) p.append(el('h3', { textContent: 'מחיקה' }), el('div', { className: 'row' }, btn('מחיקת המשתמש…', () => confirmDelete(u), 'btn small danger')));
+    return p;
+  }
+
+  async function confirmDelete(u) {
+    const dlg = $('dlg');
+    let s;
+    try { s = await call(`/api/admin/users/${u.id}/summary`); } catch (e) { return alert(e.message); }
+    const typed = el('input', { className: 'link-box', placeholder: s.email, autocomplete: 'off' });
+    const err = el('p', { className: 'err' });
+    const go = btn('למחוק לצמיתות', async () => {
+      try { await call(`/api/admin/users/${u.id}`, 'DELETE', { confirm: typed.value }); dlg.close(); load(); }
+      catch (e) { err.textContent = e.message; }
+    }, 'btn danger');
+    go.disabled = true;
+    typed.oninput = () => { go.disabled = typed.value.trim().toLowerCase() !== s.email; };
+    const items = [`${s.recordings} הקלטות מגובות`, `${s.photos} תמונות מגובות`];
+    if (s.kits) items.push(`${s.kits} ערכות ששלח כאיש צוות`);
+    if (s.families) items.push(`ניתוק מ-${s.families} משפחות`);
+    if (s.staff_links) items.push(`ניתוק מ-${s.staff_links} אנשי צוות`);
+    dlg.replaceChildren(
+      el('h2', { textContent: 'למחוק את המשתמש?' }),
+      el('p', { className: 'em', textContent: s.email }),
+      el('p', { textContent: 'יימחקו מהשרת:' }), el('ul', {}, ...items.map(t => el('li', { textContent: t })), el('li', { textContent: 'החשבון עצמו והחיבורים הפעילים' })),
+      el('p', { className: 'muted', textContent: 'מה שבמכשיר של המשתמש לא נמחק. רישומי ההסכמה נשמרים. אי אפשר לבטל.' }),
+      el('label', { textContent: 'כדי לאשר, להקליד את המייל של המשתמש:' }), typed, err,
+      el('div', { className: 'row', style: 'margin-top:12px' }, go, btn('ביטול', () => dlg.close(), 'btn')));
+    dlg.showModal(); typed.focus();
+  }
+
+  function render() {
+    const list = $('list'); list.replaceChildren();
+    const shown = users.filter(matches);
+    $('msg').textContent = `${shown.length} מתוך ${users.length} משתמשים`;
+    for (const u of shown) {
+      const d = el('details', { className: 'u' + (u.blocked ? ' isblocked' : ''), open: open.has(u.id) });
+      d.ontoggle = () => { d.open ? open.add(u.id) : open.delete(u.id); if (d.open && !d.lastChild.classList?.contains('panel')) d.append(panel(u)); };
+      const meta = [`נרשם ${fmt(u.created_at)}`, `פעילות אחרונה ${fmt(u.last_seen)}`];
+      if (u.staff_name) meta.unshift(`${u.staff_name}${u.staff_org ? ' · ' + u.staff_org : ''}`);
+      if (String(u.role).startsWith('staff')) meta.push(`${u.families} משפחות`);
+      if (u.id === me) meta.push('זה אתה');
+      d.append(el('summary', {}, el('span', { className: 'em', textContent: u.email }),
+        el('span', { className: 'row' }, ...tags(u).map(([t, c]) => el('span', { className: 'tag ' + c, textContent: t }))),
+        el('span', { className: 'meta', textContent: meta.join(' · ') })));
+      if (d.open) d.append(panel(u));
+      list.append(d);
+    }
+    if (!shown.length) list.append(el('p', { className: 'muted', textContent: 'אין משתמשים שמתאימים לחיפוש.' }));
+  }
+
+  function renderFilters() {
+    const counts = { all: users.length, pending: users.filter(u => u.role === 'staff_pending').length,
+      blocked: users.filter(u => u.blocked || u.role === 'staff_blocked').length };
+    for (const k of ['parent', 'staff', 'admin']) counts[k] = users.filter(u => kind(u) === k).length;
+    $('filters').replaceChildren(...FILTERS.map(([k, t]) => {
+      const b = el('button', { className: 'chip', textContent: `${t} (${counts[k]})` });
+      b.setAttribute('aria-pressed', filter === k);
+      b.onclick = () => { filter = k; renderFilters(); render(); };
+      return b;
+    }));
+  }
+
+  const ROLE_NAMES = { parent: 'הורה', staff: 'צוות', admin: 'מנהל' }, PERM_NAMES = { kits: 'ערכות', groups: 'קבוצות', reports: 'דוחות', '-': 'ללא' };
+  function detail(x) {
+    if (x.action === 'perms') return x.detail.split(',').map(k => PERM_NAMES[k] || k).join(', ');
+    if (x.action !== 'role') return x.detail;
+    try { const d = JSON.parse(x.detail); return [ROLE_NAMES[d.role] || d.role, d.role === 'staff' ? d.staff_name : '', d.role === 'staff' ? d.staff_kind : '', d.role === 'staff' ? d.staff_org : ''].filter(Boolean).join(' · '); }
+    catch { return x.detail; }
+  }
+  async function loadLog() {
+    const { log } = await call('/api/admin/log');
+    $('log').replaceChildren(...(log.length ? log.map(x => el('tr', {},
+      el('td', { textContent: fmt(x.at) }), el('td', { className: 'ltr', textContent: x.admin_email || '—' }),
+      el('td', { textContent: (ACTIONS[x.action] || x.action) + (x.detail && x.action !== 'delete' ? ` (${detail(x)})` : '') }),
+      el('td', { className: 'ltr', textContent: x.target_email || (x.action === 'delete' ? x.detail : '—') }))) :
+      [el('tr', {}, el('td', { colSpan: 4, className: 'muted', textContent: 'עוד אין פעולות.' }))]));
+  }
+
   async function load() {
-    if (!FEATURES.accounts) { msg.textContent = 'החשבונות כבויים כרגע.'; return; }
-    if (!token) { msg.textContent = 'צריך להתחבר באפליקציה (מסך הורה → חשבון).'; return; }
+    if (!FEATURES.accounts) { $('msg').textContent = 'החשבונות כבויים כרגע.'; return; }
+    if (!token) { $('msg').textContent = 'צריך להתחבר באפליקציה (מסך הורה → חשבון).'; return; }
     try {
-      const { users } = await call('/api/admin/users');
-      msg.textContent = `${users.length} משתמשים`;
-      body.replaceChildren();
-      for (const u of users) {
-        const tr = body.insertRow(); if (u.blocked) tr.className = 'blocked';
-        tr.insertCell().textContent = u.email; tr.cells[0].dir = 'ltr';
-        tr.insertCell().textContent = fmt(u.created_at);
-        tr.insertCell().textContent = fmt(u.last_seen);
-        tr.insertCell().textContent = u.is_admin ? 'מנהל' : u.blocked ? 'חסום' : 'פעיל';
-        const td = tr.insertCell();
-        if (!u.is_admin) {
-          const b = document.createElement('button'); b.className = 'btn'; b.textContent = u.blocked ? 'שחרור' : 'חסימה';
-          b.onclick = async () => { await call(`/api/admin/users/${u.id}/${u.blocked ? 'unblock' : 'block'}`, 'POST'); load(); };
-          const d = document.createElement('button'); d.className = 'btn danger'; d.textContent = 'מחיקה';
-          d.onclick = async () => { if (confirm(`למחוק את ${u.email}? אי אפשר לבטל.`)) { await call(`/api/admin/users/${u.id}`, 'DELETE'); load(); } };
-          td.append(b, ' ', d);
-        }
-      }
-      table.hidden = false;
-    } catch (e) { msg.textContent = e.message; }
+      const d = await call('/api/admin/users');
+      users = d.users; me = d.me;
+      $('main').hidden = false;
+      renderFilters(); render(); await loadLog();
+    } catch (e) { $('msg').textContent = e.message; $('main').hidden = true; }
   }
-  const ROLE = { staff_pending: 'ממתין לאישור', staff: 'מאושר', staff_blocked: 'חסום' };
-  const btn = (t, f, cls = 'btn') => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = f; return b; };
-  async function loadStaff() {
-    const sm = document.getElementById('smsg'), st = document.getElementById('st'), sb = st.tBodies[0];
-    try {
-      const { staff } = await call('/api/admin/staff');
-      if (!staff.length) { sm.textContent = 'אין בקשות צוות. איש צוות נרשם כהורה רגיל, ומבקש במסך החשבון "חשבון צוות".'; return; }
-      sb.replaceChildren();
-      for (const x of staff) {
-        const tr = sb.insertRow(); if (x.role === 'staff_blocked') tr.className = 'blocked';
-        tr.insertCell().textContent = x.staff_name || '—';
-        tr.insertCell().textContent = x.email; tr.cells[1].dir = 'ltr';
-        tr.insertCell().textContent = ROLE[x.role] || x.role;
-        tr.insertCell().textContent = x.families;
-        const td = tr.insertCell(), act = a => async () => { await call(`/api/admin/staff/${x.id}/${a}`, 'POST'); loadStaff(); };
-        if (x.role === 'staff_pending') td.append(btn('אישור', act('approve'), 'btn primary'), ' ', btn('דחייה', act('remove')));
-        if (x.role === 'staff') td.append(btn('חסימה', act('block')));
-        if (x.role === 'staff_blocked') td.append(btn('שחרור', act('unblock')), ' ', btn('הסרת תפקיד', async () => { if (confirm('להסיר את תפקיד הצוות? כל החיבורים למשפחות ינותקו.')) await act('remove')(); }));
-      }
-      st.hidden = false;
-    } catch (e) { sm.textContent = e.message; }
-  }
-  load().then(() => FEATURES.accounts && token && loadStaff());
+  $('q').oninput = render;
+  load();
 </script>
 </body>
 </html>
