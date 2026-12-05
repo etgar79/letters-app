@@ -168,3 +168,29 @@ function syncBackups() { syncRecordings(); syncPhotos(); }
 // A changed word or profile photo goes up a few seconds later (only if the photos switch is on).
 let _bkT = null;
 DB.onChange = () => { if (!backupOn('photos')) return; clearTimeout(_bkT); _bkT = setTimeout(syncPhotos, 4000); };
+
+
+// One-time "set your password" link (the operator created the account; the user types the password himself here).
+const SETPW = new URLSearchParams(location.search).get('setpw');
+if (SETPW && FEATURES.accounts) {
+  history.replaceState(null, '', location.pathname); // the code is not left in the address bar or history
+  window.addEventListener('load', () => setTimeout(() => setPasswordModal(SETPW), 700));
+}
+function setPasswordModal(code) {
+  const pw = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password', placeholder: 'סיסמה חדשה (8 תווים לפחות)', class: 'acc-in' });
+  const agree = h('input', { type: 'checkbox' }), msg = h('p', { class: 'muted' });
+  const ok = h('button', { class: 'btn primary', disabled: true }, 'לקבוע סיסמה ולהיכנס');
+  agree.onchange = () => { ok.disabled = !agree.checked; };
+  const ov = modal(h('h2', {}, 'קביעת סיסמה'),
+    h('p', { class: 'muted' }, 'החשבון שלך כבר נוצר. בוחרים סיסמה, והקישור הזה מפסיק לעבוד.'), pw,
+    h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה ל', h('a', { href: 'terms.html', target: '_blank' }, 'תנאי השימוש ומדיניות הפרטיות'))),
+    msg, h('div', { class: 'btns' }, ok));
+  ok.onclick = async () => {
+    try {
+      const d = await api('/api/set-password', 'POST', { code, password: pw.value, agree_terms: true, terms_version: TERMS_VERSION });
+      pw.value = ''; ACC.token = d.token; await accountRefresh(); ov.remove();
+      if (typeof child !== 'undefined' && child) parentScreen();
+      alert('הסיסמה נקבעה ונכנסת לחשבון. החשבון מופיע במסך ההורים.');
+    } catch (e) { msg.textContent = e.message; }
+  };
+}
