@@ -7,6 +7,14 @@ const STAFF_LINK_VERSION = 'staff-link-2026-12-05-v1'; // must match server.py
 const STAFF = { links: [], inbox: [], at: 0, busy: false };
 const inviteParam = new URLSearchParams(location.search).get('staff');
 if (inviteParam) localStorage.setItem('staff-invite', inviteParam.toUpperCase().slice(0, 12));
+// A gan's own join link adds &gan=<name>: the family lands straight in that gan.
+const ganParam = new URLSearchParams(location.search).get('gan');
+if (inviteParam) ganParam ? localStorage.setItem('staff-gan', ganParam.slice(0, 40)) : localStorage.removeItem('staff-gan');
+const joinLink = (code, gan) => 'https://abc.1979.co.il/?' + (ACCOUNTS_PUBLIC ? '' : 'beta&') + 'staff=' + code + (gan ? '&gan=' + encodeURIComponent(gan) : '');
+async function shareLink(text) {
+  if (navigator.share) { try { await navigator.share({ title: 'אותיות', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); alert('הקישור הועתק'); } catch (e) { prompt('להעתיק:', text); }
+}
 
 async function refreshStaff(redraw) {
   if (!FEATURES.accounts || !ACC.me || STAFF.busy) return;
@@ -102,6 +110,7 @@ const LINK_POINTS = [
   'אפשר לנתק בכל רגע במסך הזה.',
 ];
 function connectStaff() {
+  const gan = localStorage.getItem('staff-gan') || '';
   const code = h('input', { class: 'acc-in', dir: 'ltr', placeholder: 'קוד, למשל K7Q4M2XA', value: localStorage.getItem('staff-invite') || '', autocapitalize: 'characters' });
   const alias = h('input', { class: 'acc-in', placeholder: 'הכינוי שהיא תראה, למשל: משפחת י.', maxlength: 30 });
   const perm = h('input', { type: 'checkbox' }), agree = h('input', { type: 'checkbox' });
@@ -110,17 +119,17 @@ function connectStaff() {
   const upd = () => { ok.disabled = !(perm.checked && agree.checked); };
   perm.onchange = upd; agree.onchange = upd;
   const ov = h('div', { class: 'overlay' }, h('div', { class: 'modal acc-modal' },
-    h('h2', {}, 'חיבור לגננת / קלינאית'),
-    h('p', { class: 'muted' }, 'מקבלים את הקוד ממנה (או מקישור ששלחה).'), code, alias,
+    h('h2', {}, gan ? `הצטרפות ל${gan}` : 'חיבור לגננת / קלינאית'),
+    h('p', { class: 'muted' }, gan ? 'הצטרפות לגן מחברת אותך לגננת, ומאפשרת לה לשלוח לגן ערכות מילים. כל ערכה מגיעה לאישור שלך.' : 'מקבלים את הקוד ממנה (או מקישור ששלחה).'), code, alias,
     h('ul', { class: 'acc-points' }, LINK_POINTS.map(p => h('li', {}, p))),
     h('label', { class: 'wrow acc-agree' }, perm, h('span', {}, 'מותר לה לשלוח לי ערכות מילים')),
     h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה')),
     msg, h('div', { class: 'btns' }, ok, h('button', { class: 'btn', onclick: () => ov.remove() }, 'ביטול'))));
   ok.onclick = async () => {
     try {
-      const d = await api('/api/links', 'POST', { code: code.value, alias: alias.value, perms: ['kits'], agreed: true, version: STAFF_LINK_VERSION });
-      localStorage.removeItem('staff-invite'); ov.remove(); STAFF.at = 0; await refreshStaff(false);
-      alert(`מחובר/ת ל${d.staff_name}. ערכות ממנה יופיעו כאן לאישור.`); parentScreen();
+      const d = await api('/api/links', 'POST', { code: code.value, alias: alias.value, perms: ['kits'], agreed: true, version: STAFF_LINK_VERSION, gan: gan || undefined });
+      localStorage.removeItem('staff-invite'); localStorage.removeItem('staff-gan'); ov.remove(); STAFF.at = 0; await refreshStaff(false);
+      alert(d.gan ? `הצטרפת ל${d.gan} (${d.staff_name}). ערכות מהגן יופיעו כאן לאישור.` : `מחובר/ת ל${d.staff_name}. ערכות ממנה יופיעו כאן לאישור.`); parentScreen();
     } catch (e) { msg.textContent = e.message; }
   };
   document.body.append(ov);
@@ -134,7 +143,7 @@ function staffLinksCard() {
   return h('div', { class: 'card', id: 'staff-links' }, h('h2', {}, 'גננת / קלינאית'),
     h('p', { class: 'muted' }, 'הצוות יכול רק לשלוח לך ערכות מילים, באישור שלך. הצוות לא רואה שום דבר על הילד/ה.'),
     STAFF.links.map(l => h('div', { class: 'link-row' },
-      h('div', {}, h('b', {}, l.staff_name), h('br'), h('small', { class: 'muted' }, `רואה אותך בתור: ${l.alias}`)),
+      h('div', {}, h('b', {}, l.staff_name), l.grp ? h('span', { class: 'chip on gan-chip' }, '🏫 ' + l.grp) : null, h('br'), h('small', { class: 'muted' }, `רואה אותך בתור: ${l.alias}`)),
       h('label', { class: 'acc-switch' }, h('input', { type: 'checkbox', checked: l.auto_approve, onchange: async e => {
         try { await api('/api/links/' + l.id, 'POST', { auto_approve: e.target.checked }); l.auto_approve = e.target.checked; } catch (er) { alert(er.message); }
       } }), h('span', {}, 'לאשר אוטומטית ערכות ממנה')),
@@ -144,7 +153,8 @@ function staffLinksCard() {
         STAFF.at = 0; await refreshStaff(false); parentScreen();
       } }, 'ניתוק'))),
     voiceSeg,
-    h('div', { class: 'btns' }, h('button', { class: 'btn' + (localStorage.getItem('staff-invite') ? ' primary' : ''), onclick: connectStaff }, '+ חיבור לגננת / קלינאית')));
+    h('div', { class: 'btns' }, h('button', { class: 'btn' + (localStorage.getItem('staff-invite') ? ' primary' : ''), onclick: connectStaff },
+      localStorage.getItem('staff-gan') ? `+ הצטרפות ל${localStorage.getItem('staff-gan')}` : '+ הצטרפות לגן / חיבור לגננת או קלינאית')));
 }
 
 // ---------- account card extras: become staff (admin approves) / open the staff screen ----------
@@ -183,9 +193,9 @@ function qrBox(text, cls) {
   catch (e) { return null; }
   return box;
 }
-function showQr(text, code) {
+function showQr(text, code, title) {
   const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } }, h('div', { class: 'modal acc-modal qr-modal' },
-    h('h2', {}, 'סורקים במצלמה של הטלפון'), qrBox(text, 'staff-qr big'),
+    h('h2', {}, title || 'סורקים במצלמה של הטלפון'), title ? h('p', { class: 'muted' }, 'סורקים במצלמה של הטלפון') : null, qrBox(text, 'staff-qr big'),
     h('div', { class: 'staff-code', dir: 'ltr' }, code.slice(0, 4) + ' ' + code.slice(4)),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => ov.remove() }, 'סגירה'))));
   document.body.append(ov);
@@ -197,8 +207,23 @@ async function staffScreen() {
   let me, kits;
   try { [me, { kits }] = await Promise.all([api('/api/staff/me'), api('/api/staff/kits')]); }
   catch (e) { alert(e.message); return parentScreen(); }
-  const groups = [...new Set(me.families.map(f => f.grp).filter(Boolean))];
-  const link = 'https://abc.1979.co.il/?' + (ACCOUNTS_PUBLIC ? '' : 'beta&') + 'staff=' + me.code;  // while accounts are in beta the link must turn them on
+  const groups = me.groups || [...new Set(me.families.map(f => f.grp).filter(Boolean))];
+  const link = joinLink(me.code);  // while accounts are in beta the link must turn them on
+  const canGroups = (me.perms || []).includes('groups');
+  const ganName = h('input', { class: 'acc-in', placeholder: 'שם הגן, למשל: גן חבצלת', maxlength: 40 });
+  const ganMsg = h('p', { class: 'muted' });
+  const gansCard = canGroups ? h('div', { class: 'card', id: 'gans' }, h('h2', {}, '🏫 הגנים שלי'),
+    h('p', { class: 'muted' }, 'לכל גן יש קישור וקוד QR משלו. הורה שמצטרף דרכם נכנס ישר לגן, ואפשר לשלוח ערכה רק לגן הזה. ההורים בגן לא רואים זה את זה.'),
+    groups.map(g => h('div', { class: 'wrow' }, h('span', { class: 'wtext' }, g), h('small', { class: 'muted' }, `${me.families.filter(f => f.grp === g).length} משפחות`),
+      h('button', { class: 'btn small', onclick: () => shareLink(`להצטרף ל${g} באפליקציית אותיות: ${joinLink(me.code, g)}`) }, 'קישור להצטרפות'),
+      h('button', { class: 'btn small', onclick: () => showQr(joinLink(me.code, g), me.code, `הצטרפות ל${g}`) }, 'QR'),
+      h('button', { class: 'icon', 'aria-label': 'מחיקת הגן', onclick: async () => {
+        if (!confirm(`למחוק את "${g}"? המשפחות שבו נשארות מחוברות אלייך, בלי גן.`)) return;
+        try { await api('/api/staff/groups', 'DELETE', { name: g }); } catch (e) { alert(e.message); } staffScreen(); } }, '✕'))),
+    groups.length ? null : h('p', {}, 'עוד אין גנים. יוצרים גן ושולחים להורים את הקישור שלו.'),
+    h('div', { class: 'btns' }, ganName, h('button', { class: 'btn primary', onclick: async () => {
+      if (!ganName.value.trim()) { ganMsg.textContent = 'צריך שם לגן'; return; }
+      try { await api('/api/staff/groups', 'POST', { name: ganName.value }); staffScreen(); } catch (e) { ganMsg.textContent = e.message; } } }, '+ גן חדש')), ganMsg) : null;
   const fmt = s => new Date(s * 1000).toLocaleDateString('he-IL');
   // the kit: words from this device (the staff member's own words, photos and recordings)
   const picks = new Set();
@@ -208,7 +233,7 @@ async function staffScreen() {
     thumb(w), h('span', { class: 'wtext' }, w.text), voiceOf(w) ? h('small', { class: 'muted' }, '🎙 קול שלך') : null));
   const title = h('input', { class: 'acc-in', placeholder: 'שם הערכה, למשל: חנוכה', maxlength: 60 });
   const to = h('select', { class: 'acc-in' }, h('option', { value: 'all' }, `כל המשפחות (${me.families.length})`),
-    groups.map(g => h('option', { value: g }, `קבוצה: ${g} (${me.families.filter(f => f.grp === g).length})`)));
+    groups.map(g => h('option', { value: g }, `רק ל${g} (${me.families.filter(f => f.grp === g).length})`)));
   const sendMsg = h('p', { class: 'muted' });
   const send = async () => {
     if (!title.value.trim()) { sendMsg.textContent = 'צריך שם לערכה'; return; }
@@ -229,17 +254,15 @@ async function staffScreen() {
       qrBox(link, 'staff-qr'),
       h('p', { class: 'muted' }, 'ההורה סורק את הקוד במצלמה של הטלפון, או מזין את הקוד באפליקציה: מסך הורה → גננת / קלינאית. ההורה בוחר/ת אם לאשר. אפשר גם לשלוח קישור.'),
       h('div', { class: 'btns' },
-        h('button', { class: 'btn primary', onclick: async () => {
-          const text = `להתחבר אליי באפליקציית אותיות: ${link}`;
-          if (navigator.share) { try { await navigator.share({ title: 'אותיות', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-          try { await navigator.clipboard.writeText(text); alert('הקישור הועתק'); } catch (e) { prompt('להעתיק:', text); }
-        } }, 'שליחת קישור להורים'),
+        h('button', { class: 'btn primary', onclick: () => shareLink(`להתחבר אליי באפליקציית אותיות: ${link}`) }, 'שליחת קישור להורים'),
         h('button', { class: 'btn', onclick: () => showQr(link, me.code) }, 'הצגת QR גדול'),
         h('button', { class: 'btn', onclick: async () => { if (!confirm('ליצור קוד חדש? הקוד הישן יפסיק לעבוד לחיבורים חדשים. משפחות שכבר מחוברות נשארות.')) return; await api('/api/staff/code', 'POST'); staffScreen(); } }, 'קוד חדש'))),
+    gansCard,
     h('div', { class: 'card' }, h('h2', {}, `משפחות מחוברות: ${me.families.length}`),
       h('p', { class: 'muted' }, 'רואים רק את הכינוי שכל הורה בחר. אין גישה לילדים, להתקדמות או לתוכן של המשפחות. אפשר לשייך לקבוצה (למשל "גן חבצלת") כדי לשלוח רק לה.'),
       me.families.map(f => h('div', { class: 'wrow' }, h('span', { class: 'wtext' }, f.alias),
-        h('input', { class: 'grp-in', placeholder: 'קבוצה', value: f.grp || '', maxlength: 40, onchange: async e => { await api(`/api/staff/links/${f.id}/group`, 'POST', { group: e.target.value }); staffScreen(); } }))),
+        canGroups ? h('select', { class: 'grp-in', 'aria-label': 'גן', onchange: async e => { await api(`/api/staff/links/${f.id}/group`, 'POST', { group: e.target.value }); staffScreen(); } },
+          h('option', { value: '' }, 'בלי גן'), [...new Set([...groups, ...(f.grp ? [f.grp] : [])])].map(g => h('option', { value: g, selected: f.grp === g }, g))) : null)),
       me.families.length ? null : h('p', {}, 'עוד אין משפחות. שולחים להורים את הקוד או את הקישור.')),
     h('div', { class: 'card' }, h('h2', {}, 'ערכה חדשה'),
       h('p', { class: 'muted' }, 'בוחרים מילים מהמכשיר הזה, עם התמונות וההקלטות שלך (אפשר להקליט קודם ב"להקליט את הכל" או בעריכת מילה). כל הורה מקבל ומאשר בעצמו.'),

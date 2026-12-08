@@ -31,8 +31,9 @@ async function contentDoc(c, all) {
     words: ws.map(w => ({ id: w.id, text: w.text, emoji: w.emoji || '', img: w.img || null, audioFile: w.audioFile || null,
       status: w.status === 'active' ? 'active' : 'queue', order: w.order, photoV: v(w, 'photo'), audioV: v(w, 'audio') })),
     routines: rts.map(r => ({ id: r.id, name: r.name, steps: r.steps.map(st => ({ id: st.id, key: st.key || null, text: st.text, emoji: st.emoji || '', photoV: v(st, 'photo'), audioV: v(st, 'audio') })) })),
-    aac: aac && { size: aac.size, gender: aac.gender, lock: !!aac.lock, hidden: aac.hidden || [],
-      items: (aac.items || []).map(it => ({ id: it.id, text: it.text || '', emoji: it.emoji || '', wordId: it.wordId || null, phrase: !!it.phrase, r: it.r, c: it.c })) },
+    aac: aac && { size: aac.size, gender: aac.gender, lock: !!aac.lock, hidden: aac.hidden || [], autoBack: aac.autoBack !== false,
+      pages: { on: (aac.pages && aac.pages.on) || [], custom: ((aac.pages && aac.pages.custom) || []).map(p => ({ id: p.id, name: p.name, emoji: p.emoji || '' })) },
+      items: (aac.items || []).map(it => ({ id: it.id, text: it.text || '', emoji: it.emoji || '', wordId: it.wordId || null, phrase: !!it.phrase, r: it.r, c: it.c, page: it.page || null })) },
   };
 }
 async function pushContent() {
@@ -117,18 +118,23 @@ async function applyParentContent(doc, media) {
   // AAC board: the parent's layout and buttons win; a button made on the tablet stays, moved to a free cell if it is in the way
   if (doc.aac) {
     const loc = (await DB.get('aac:' + c.id)) || {};
-    const pItems = (doc.aac.items || []).map(it => ({ ...it, wordId: it.wordId ? (idMap[it.wordId] || it.wordId) : undefined, fromParent: true }));
-    const taken = new Set([...(typeof AAC_CORE !== 'undefined' ? AAC_CORE : []), ...pItems].map(x => x.r + ',' + x.c));
+    const pItems = (doc.aac.items || []).map(it => ({ ...it, page: it.page || undefined, wordId: it.wordId ? (idMap[it.wordId] || it.wordId) : undefined, fromParent: true }));
+    // a cell is taken per page: the core words on the main board, a topic page's own words on that page
+    const spot = (x, pg) => (pg || '') + '|' + x.r + ',' + x.c;
+    const taken = new Set([...(typeof AAC_CORE !== 'undefined' ? AAC_CORE.map(x => spot(x)) : []),
+      ...(typeof AAC_PAGES !== 'undefined' ? AAC_PAGES.flatMap(p => p.w.map((x, i) => spot(AAC_SPOTS[i], p.id))) : []), ...pItems.map(x => spot(x, x.page))]);
     const own = (loc.items || []).filter(it => !it.fromParent && !pItems.some(p => p.id === it.id));
     for (const it of own) {
-      if (taken.has(it.r + ',' + it.c)) {
-        let spot = null;
-        for (let r = 0; r < 5 && !spot; r++) for (let col = 0; col < 8 && !spot; col++) if (!taken.has(r + ',' + col)) spot = { r, c: col };
-        if (spot) Object.assign(it, spot);
+      if (taken.has(spot(it, it.page))) {
+        let free = null;
+        for (let r = 0; r < 5 && !free; r++) for (let col = 0; col < 8 && !free; col++) if (!taken.has(spot({ r, c: col }, it.page))) free = { r, c: col };
+        if (free) Object.assign(it, free);
       }
-      taken.add(it.r + ',' + it.c);
+      taken.add(spot(it, it.page));
     }
-    await DB.set('aac:' + c.id, { ...loc, size: doc.aac.size || loc.size || 24, gender: doc.aac.gender || loc.gender || 'f', lock: !!doc.aac.lock, hidden: doc.aac.hidden || [], items: [...pItems, ...own] });
+    await DB.set('aac:' + c.id, { ...loc, size: doc.aac.size || loc.size || 24, gender: doc.aac.gender || loc.gender || 'f', lock: !!doc.aac.lock, hidden: doc.aac.hidden || [], autoBack: doc.aac.autoBack !== false,
+      pages: { on: (doc.aac.pages && doc.aac.pages.on) || (loc.pages && loc.pages.on) || [], custom: [...((doc.aac.pages && doc.aac.pages.custom) || []), ...((loc.pages && loc.pages.custom) || []).filter(p => !((doc.aac.pages && doc.aac.pages.custom) || []).some(x => x.id === p.id) && own.some(it => it.page === p.id))] },
+      items: [...pItems, ...own] });
   }
   return c;
 }
