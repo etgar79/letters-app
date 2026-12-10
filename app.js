@@ -288,7 +288,7 @@ function greetChild() {
     const how = () => play(vpath(`greet/how_${who.gender === 'm' ? 'm' : 'f'}.mp3`), 'מה שלומך');
     play(vpath('greet/shalom.mp3'), 'שלום', () => {
       if (who.audio) play(urlForBlob(who.id + ':ca:' + who.audioV, who.audio), who.name, how);
-      else speakFallback(who.name, how);
+      else { let done = false; const once = () => { if (!done) { done = true; how(); } }; speakFallback(who.name, once); setTimeout(once, 2500); } // no Hebrew voice on the device: still say "מה שלומך"
     });
   };
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) document.addEventListener('pointerdown', () => setTimeout(go, 250), { once: true });
@@ -347,7 +347,8 @@ function onboarding() {
   screen(h('section', { class: 'parent onboarding' },
     h('div', { class: 'card' },
       h('h1', {}, 'ברוכים הבאים'),
-      h('p', {}, 'משחק שקט ללימוד אותיות ומילים בעברית. הכל נשמר רק במכשיר הזה: בלי חשבון, בלי אינטרנט ובלי פרסומות.'),
+      typeof aboutApp === 'function' ? aboutApp() : null, // for the parent, once at the start. The child gets straight to "שלום" and the games.
+      h('p', {}, 'הכל נשמר רק במכשיר הזה, בלי פרסומות. חשבון וגיבוי בענן הם רשות, במסך ההורה.'),
       h('p', {}, 'שני צעדים קצרים: קוד הורה, ואז הילד או הילדה – שם, תמונה והקלטה של השם בקול שלך.'),
       h('div', { class: 'btns' },
         h('button', { class: 'btn primary', onclick: () => (PIN ? childEditor(null, true) : pinPad(() => childEditor(null, true), 'set')) }, 'מתחילים'),
