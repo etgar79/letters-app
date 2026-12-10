@@ -62,7 +62,7 @@ async function pushContent() {
     const remote = new Map(content.map(r => [r.key, r.ver]));
     const all = await DB.allWords();
     for (const c of children) {
-      if (family && c.demo) continue;  // the quick-try child stays on this phone
+      if (family && c.demo && ACC.me.family && ACC.me.family.owner === false) continue;  // a joined parent's quick-try child stays on their phone (the owner's goes, it may be the real one)
       const body = JSON.stringify(await contentDoc(c, all, family)), ver = fnv(body);
       if (remote.get('k:' + c.id) === ver) continue;
       const pr = await fetch(syncUrl('content', 'k:' + c.id), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Ver': ver, ...authHdr() }, body });

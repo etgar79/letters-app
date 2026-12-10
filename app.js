@@ -201,6 +201,7 @@ function avatar(c, cls = 'avatar') {
 }
 
 function start() {
+  if (!children.length && typeof familyWelcome === 'function' && localStorage.getItem('family-code')) return familyWelcome();
   if (!children.length) return onboarding();
   if (children.length > 1) return childPicker();
   homeScreen();
@@ -371,7 +372,8 @@ function onboarding() {
       h('p', {}, 'שני צעדים קצרים: קוד הורה, ואז הילד או הילדה – שם, תמונה והקלטה של השם בקול שלך.'),
       h('div', { class: 'btns' },
         h('button', { class: 'btn primary', onclick: () => (PIN ? childEditor(null, true) : pinPad(() => childEditor(null, true), 'set')) }, 'מתחילים'),
-        h('button', { class: 'btn', onclick: async () => { await createChild({ name: 'ילד/ה', photo: null, audio: null, demo: true }); homeScreen(); } }, 'רק לנסות עכשיו')),
+        h('button', { class: 'btn', onclick: async () => { await createChild({ name: 'ילד/ה', photo: null, audio: null, demo: true }); homeScreen(); } }, 'רק לנסות עכשיו'),
+        typeof familyWelcome === 'function' && FEATURES.accounts ? h('button', { class: 'btn', onclick: () => familyWelcome() }, 'יש לי חשבון או הזמנה למשפחה') : null),
       h('p', { class: 'muted' }, '"רק לנסות" נכנס מיד למשחק עם מילים מוכנות, בלי קוד, שם או תמונה. אפשר להשלים אחר כך במסך ההורה (לחיצה ארוכה על ⚙).'))));
 }
 

@@ -115,7 +115,7 @@ function accountCard() {
     if (kind === 'signup' && !agree.checked) { msg.textContent = 'כדי להירשם צריך לסמן שקראת ואת/ה מסכים/ה לתנאי השימוש ולמדיניות הפרטיות.'; return; }
     try {
       const body = { email: email.value, password: pw.value, ...(kind === 'signup' ? { agree_terms: true, terms_version: TERMS_VERSION } : {}) };
-      ACC.token = (await api('/api/' + kind, 'POST', body)).token; pw.value = ''; await accountRefresh(); parentScreen();
+      ACC.token = (await api('/api/' + kind, 'POST', body)).token; pw.value = ''; await accountRefresh(); (ACC.after || parentScreen)();
     } catch (e) { msg.textContent = e.message; }
   };
   const famInvite = localStorage.getItem('family-code') ? h('p', { class: 'fam-note' }, '👨‍👩‍👧 קיבלת הזמנה להצטרף למשפחה. נכנסים או נרשמים עם המייל שלך, וההצטרפות תיפתח מיד אחרי זה.') : null;

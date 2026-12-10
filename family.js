@@ -70,6 +70,55 @@ async function inviteParent() {
   document.body.append(ov);
 }
 
+// A new phone that came with an invite link (or "יש לי חשבון"): sign in or sign up, join, and get the family's children.
+// No child is made here and no parent code is asked first: the children come from the family.
+function familyWelcome() {
+  const invited = !!localStorage.getItem('family-code');
+  ACC.after = async () => {
+    ACC.after = null;
+    if (!ACC.me) return familyWelcome();
+    if (localStorage.getItem('family-code') && ACC.me.family && ACC.me.family.parents < 2) return joinFamily(localStorage.getItem('family-code'));
+    if (ACC.me.family && ACC.me.family.parents > 1) return familyWaiting();
+    // a signed-in account without a family on a new phone: the usual start (their children are on their other phone)
+    children.length ? parentScreen() : onboarding();
+  };
+  if (ACC.me) return ACC.after();
+  screen(h('section', { class: 'parent onboarding' },
+    h('div', { class: 'card' },
+      h('h1', {}, invited ? '👨‍👩‍👧 הוזמנת להצטרף למשפחה' : 'כניסה לחשבון'),
+      h('p', {}, invited
+        ? 'נרשמים (או נכנסים) עם המייל שלך, ומאשרים את ההצטרפות. הילדים, המילים וההקלטות של המשפחה יגיעו לטלפון הזה לבד. לא צריך להוסיף ילד.'
+        : 'אם יש לך חשבון, או קיבלת קוד הצטרפות למשפחה, נכנסים כאן. אחרי הכניסה: "יש לי קוד הצטרפות".')),
+    typeof accountCard === 'function' ? accountCard() : null,
+    h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => { ACC.after = null; localStorage.removeItem('family-code'); onboarding(); } }, 'חזרה'))));
+}
+
+// Joined, but the children have not arrived: they come when the app is open on the inviting parent's phone.
+function familyWaiting() {
+  let stop = false;
+  const msg = h('p', { class: 'muted' }, 'בודק…');
+  screen(h('section', { class: 'parent onboarding' }, h('div', { class: 'card' },
+    h('h1', {}, '✔ הצטרפת למשפחה'),
+    h('p', {}, 'מחכים לילדים ולמילים מהטלפון של ההורה שהזמין אותך. הם מגיעים כשהאפליקציה פתוחה אצלו/ה, בדרך כלל תוך דקה–שתיים.'),
+    h('p', {}, 'כדאי לבקש מההורה השני לפתוח עכשיו את האפליקציה ואת מסך ההורה.'),
+    msg,
+    h('div', { class: 'btns' },
+      h('button', { class: 'btn', onclick: () => { stop = true; onboarding(); } }, 'בינתיים להתחיל בלי')))));
+  (async () => {
+    for (let i = 0; i < 120 && !stop; i++) {
+      await familyPull(true);
+      const real = children.filter(c => !c.demo);
+      if (real.length) {
+        stop = true;
+        if (!child || child.demo) await loadChild(real[0]);
+        alert('הילדים והמילים של המשפחה הגיעו 🎉'); return start();
+      }
+      msg.textContent = 'עוד לא הגיע. בודק שוב כל 10 שניות…';
+      await new Promise(r => setTimeout(r, 10000));
+    }
+  })();
+}
+
 function joinFamily(code = '') {
   const inp = h('input', { class: 'acc-in', dir: 'ltr', maxlength: 9, placeholder: '8 תווים, למשל AB3K 7QZP', value: code, autocapitalize: 'characters' });
   const msg = h('p', { class: 'muted' }, 'את הקוד מקבלים מההורה שכבר משתמש באפליקציה: אצלו במסך הורה → "ההורים במשפחה" → "הוספת הורה נוסף".');
@@ -87,8 +136,10 @@ function joinFamily(code = '') {
         catch (e) { msg.textContent = e.message; return; }
         close(); await accountRefresh();
         const n = typeof familyPull === 'function' ? await familyPull() : 0;
+        typeof pushContent === 'function' && pushContent();
+        if (!children.filter(c => !c.demo).length) return familyWaiting();
         alert(n ? 'הצטרפת למשפחה. הילדים והמילים הגיעו.' : 'הצטרפת למשפחה. הילדים והמילים יגיעו בעוד רגע.');
-        typeof pushContent === 'function' && pushContent(); parentScreen();
+        parentScreen();
       } }, 'להצטרף'), h('button', { class: 'btn', onclick: close }, 'ביטול')));
   };
   const body = h('div', {}, inp, msg, h('div', { class: 'btns' },
