@@ -789,3 +789,18 @@ html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch i
 #gans .wrow { flex-wrap: wrap; }
 @media (max-width: 640px) { .aac-tabs { flex-wrap: wrap; overflow: visible; } }
 #gans .wtext { flex: 1 1 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* sign-in card: what the app is */
+.about-app { margin: 4px 0 12px; padding: 10px 14px; border-radius: 14px; background: #F3F8F3; border: 1px solid #D5E6D6; }
+.about-app summary { font-weight: 700; cursor: pointer; font-size: 17px; }
+.about-app p { margin: 8px 0; }
+.about-beta { background: #FFF6DE; border: 1px solid #F0DDA0; border-radius: 10px; padding: 8px 10px; }
+.wa-btn { display: inline-flex; margin-top: 4px; background: #E7F7EC; border-color: #9FD6AE; }
+/* phone: a word row fits the width (it slid sideways at 390px) */
+@media (max-width: 480px) {
+  .wrow { gap: 6px; }
+  .wtext { min-width: 0; font-size: 20px; overflow-wrap: anywhere; }
+  .wrow select { padding: 6px 4px; font-size: 14px; max-width: 96px; }
+  .wrow .icon { width: 36px; height: 36px; flex: none; }
+  .wrow .thumb { width: 40px; height: 40px; }
+}

@@ -95,6 +95,7 @@ function accountCard() {
       h('p', { class: 'muted' }, 'כבוי מראש. כשהמתג כבוי, הכל נשאר רק במכשיר הזה. אפשר להדליק כל אחד בנפרד.'),
       sw('recordings'), sw('photos'),
       typeof staffAccountRow === 'function' ? h('div', { class: 'btns' }, staffAccountRow()) : null,
+      h('p', { class: 'muted' }, 'השרת שומר גם עותקי גיבוי משלו (מוצפנים) למקרה תקלה, 30 יום בלבד. מה שמוחקים נעלם גם מהם תוך 30 יום. "הורדת כל הנתונים שלי" נותן קובץ עם כל מה שנשמר עליך.'),
       h('div', { class: 'btns' },
         ACC.me.admin ? h('a', { class: 'btn primary', href: 'admin.html' }, 'ניהול משתמשים') : null,
         h('button', { class: 'btn', onclick: async () => {
@@ -102,6 +103,7 @@ function accountCard() {
           try { ACC.me.backups = (await api('/api/sync/all', 'DELETE')).backups; alert('נמחק. בענן לא נשאר גיבוי.'); } catch (e) { alert(e.message); }
           parentScreen();
         } }, 'מחק את כל הגיבויים שלי מהענן'),
+        h('button', { class: 'btn', onclick: downloadMyData }, 'הורדת כל הנתונים שלי'),
         h('a', { class: 'btn', href: 'terms.html', target: '_blank' }, 'תנאי שימוש ופרטיות'),
         h('button', { class: 'btn', onclick: async () => { try { await api('/api/logout', 'POST'); } catch (e) { /* signed out anyway */ } ACC.token = null; ACC.me = null; parentScreen(); } }, 'התנתקות')));
   }
@@ -116,9 +118,38 @@ function accountCard() {
       ACC.token = (await api('/api/' + kind, 'POST', body)).token; pw.value = ''; await accountRefresh(); parentScreen();
     } catch (e) { msg.textContent = e.message; }
   };
-  return h('div', { class: 'card' }, h('h2', {}, 'חשבון הורה'), msg, email, pw,
+  return h('div', { class: 'card' }, h('h2', {}, 'כניסה להורים ולגננות'), aboutApp(), msg, email, pw,
     h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה ל', h('a', { href: 'terms.html', target: '_blank' }, 'תנאי השימוש ומדיניות הפרטיות'), ' (נדרש רק בהרשמה)')),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => go('login') }, 'כניסה'), h('button', { class: 'btn', onclick: () => go('signup') }, 'הרשמה')));
+}
+// Everything the server keeps about me, as one zip (spec: בית-אותיות-גיבוי-לפי-משתמש.md). Only for the signed-in user.
+async function downloadMyData(e) {
+  const b = e && e.target; if (b) { b.disabled = true; b.textContent = 'מכין…'; }
+  try {
+    const r = await fetch(FEATURES.api + '/api/me/export', { headers: { Authorization: 'Bearer ' + ACC.token } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'שגיאה');
+    const url = URL.createObjectURL(await r.blob());
+    const a = h('a', { href: url, download: `אותיות-הנתונים-שלי-${new Date().toISOString().slice(0, 10)}.zip` });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (er) { alert(er.message); }
+  if (b) { b.disabled = false; b.textContent = 'הורדת כל הנתונים שלי'; }
+}
+// What the app is, before signing in (parents and kindergarten staff). Etgar, 10.12.2026.
+function aboutApp() {
+  const wa = typeof CONTACT_WA !== 'undefined' && CONTACT_WA
+    ? h('a', { class: 'btn wa-btn', href: `https://wa.me/${CONTACT_WA}?text=${encodeURIComponent('היי, לגבי אפליקציית אותיות: ')}`, target: '_blank', rel: 'noopener' }, '💬 בקשות, רעיונות ותקלות בוואטסאפ') : null;
+  return h('details', { class: 'about-app', open: true },
+    h('summary', {}, 'מה זו האפליקציה?'),
+    h('p', {}, 'אותיות היא אפליקציה ללימוד קריאה ולתקשורת, לילדים בגיל 3–7, גם על הרצף האוטיסטי. הכול בעברית, בקצב של הילד/ה, בלי ציונים ובלי לחץ.'),
+    h('ul', { class: 'acc-points' },
+      h('li', {}, 'משחקי אותיות, צלילים ומילים, בקול שלכם ועם תמונות מהבית.'),
+      h('li', {}, 'לוח תקשורת עם דפים לפי נושאים (אוכל, משחקים, רגשות ועוד), כמו באפליקציות תקשורת.'),
+      h('li', {}, 'רצפים וסדר יום עם תמונות: בוקר, ערב, הולכים לגן.'),
+      h('li', {}, 'דוח התקדמות להורים. ההתקדמות של הילד/ה נשארת במכשיר.'),
+      h('li', {}, 'טאבלט של הילד/ה מתחבר לטלפון של ההורה בלי סיסמה.'),
+      h('li', {}, 'גננות וקלינאיות: פותחות גן, שולחות ערכות מילים, וכל הורה מאשר בעצמו.')),
+    h('p', { class: 'about-beta' }, '🚧 האפליקציה עדיין בפיתוח (גרסת ניסיון). יכולים להיות תקלות ושינויים. היא כלי עזר, ולא מחליפה טיפול או הערכה של קלינאית תקשורת.'),
+    wa);
 }
 if (typeof FEATURES !== 'undefined' && FEATURES.accounts) accountRefresh();
 

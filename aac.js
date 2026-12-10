@@ -64,7 +64,7 @@ let AAC = null;          // per child: { size, gender, lock, hidden: [keys], ite
 let aacSentence = [], aacModel = false, aacLast = 0, aacPage = null;
 
 async function aacLoad() {
-  AAC = Object.assign({ size: 24, gender: 'f', lock: false, hidden: [], items: [], autoBack: true }, (await DB.get('aac:' + child.id)) || {});
+  AAC = Object.assign({ size: 24, gender: child.gender || 'f', lock: false, hidden: [], items: [], autoBack: true }, (await DB.get('aac:' + child.id)) || {});
   AAC.pages = Object.assign({ on: [], custom: [] }, AAC.pages || {});
   return AAC;
 }

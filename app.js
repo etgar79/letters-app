@@ -2,7 +2,7 @@
 // Letters app: calm, predictable, errorless. All data stays on this device.
 
 const $app = document.getElementById('app');
-const DEFAULTS = { options: 'auto', letterSay: 'sound', today: ['letter', 'word', 'memory'], showAll: false, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'full', stickers: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board', 'words', 'letterpages'] };
+const DEFAULTS = { options: 'auto', letterSay: 'sound', today: ['letter', 'word', 'memory'], showAll: false, niqqud: true, sound: true, trials: 6, activeMax: 4, voice: 'hila', letters: ['מ', 'ל', 'א', 'ש', 'ר', 'ב'], vowels: ['a'], fireworks: 3, hint: 'full', stickers: true, greet: true, games: ['letter', 'word', 'gap', 'syl', 'build', 'bubbles', 'memory', 'feed', 'sort', 'trace', 'board', 'words', 'letterpages'] };
 const MASTERED = 6;         // first-try correct answers in a row: 3 with a hint that fades, then 3 with no hint
 let LIBHIDE = [];            // built-in bank words the parent hid for this child
 let S = null;               // settings
@@ -261,6 +261,7 @@ function homeScreen() {
       h('button', { class: 'big-choice', style: `--i:${i};--tint:${TINT[g] ?? 170}`, disabled: !GAMES[g].ok(), onclick: () => startGame(g) },
         h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon ' + (GAMES[g].cls || '') }, GAMES[g].icon)), h('span', { class: 'big-label' }, GAMES[g].label))))
     : todayStrip()));
+  greetChild();
 }
 // First → then → done. The next game glows softly; finished games get a check and stay playable.
 function todayStrip() {
@@ -274,6 +275,24 @@ function todayStrip() {
     h('div', { class: 'today-step' }, h('span', { class: 'today-when' }, 'סִיַּמְנוּ'),
       h('div', { class: 'big-choice today-end' + (all ? ' lit' : ''), style: `--i:${list.length};--tint:45` },
         h('span', { class: 'icon-badge' }, h('span', { class: 'big-icon' }, '⭐')), h('span', { class: 'big-label' }, all ? 'כָּל הַכָּבוֹד!' : 'סִיַּמְנוּ'))));
+}
+// Greeting when the child arrives (Etgar, 10.12.2026): "שָׁלוֹם" + her name + "מַה שְׁלוֹמֵךְ?" (מַה שְׁלוֹמְךָ for a boy).
+// Once per opening of the app and per child, not after every game. Browsers play sound only after a first touch: then it waits for it.
+const greeted = new Set();
+function greetChild() {
+  if (!child || S.greet === false || !S.sound || greeted.has(child.id)) return;
+  greeted.add(child.id);
+  const who = child, go = () => {
+    if (child !== who || document.querySelector('.home') == null) return;
+    const n = document.querySelector('.nivti-home .nivti'); if (n) { n.classList.remove('hop1'); void n.offsetWidth; n.classList.add('hop1'); }
+    const how = () => play(vpath(`greet/how_${who.gender === 'm' ? 'm' : 'f'}.mp3`), 'מה שלומך');
+    play(vpath('greet/shalom.mp3'), 'שלום', () => {
+      if (who.audio) play(urlForBlob(who.id + ':ca:' + who.audioV, who.audio), who.name, how);
+      else speakFallback(who.name, how);
+    });
+  };
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) document.addEventListener('pointerdown', () => setTimeout(go, 250), { once: true });
+  else setTimeout(go, 600);
 }
 function playChildName() {
   if (child.audio) play(urlForBlob(child.id + ':ca:' + child.audioV, child.audio), child.name);
@@ -842,7 +861,9 @@ function parentScreen() {
       seg('לוח מילים ודפי אותיות', ['all', 'letters'], S.wordsFilter || 'all', v => set('wordsFilter', v), v => (v === 'all' ? 'כל המילים' : 'רק מהאותיות הפעילות')),
       multi('תנועות בהברות', Object.keys(SYL_VOWELS), S.vowels || DEFAULTS.vowels, v => set('vowels', v), k => SYL_VOWELS[k], 1),
       seg('ניקוד', [true, false], S.niqqud, v => set('niqqud', v), v => (v ? 'עם' : 'בלי')),
-      seg('צלילים וקול', [true, false], S.sound, v => set('sound', v), v => (v ? 'פועל' : 'כבוי'))),
+      seg('צלילים וקול', [true, false], S.sound, v => set('sound', v), v => (v ? 'פועל' : 'כבוי')),
+      seg(`ברכה בכניסה (שלום ${child.name}, מה שלומך?)`, [true, false], S.greet !== false, v => set('greet', v), v => (v ? 'פועל' : 'כבוי')),
+      seg('בת או בן (לברכה וללוח התקשורת)', ['f', 'm'], child.gender || 'f', async v => { child.gender = v; await saveChildren(); parentScreen(); }, v => (v === 'f' ? 'בת' : 'בן'))),
     h('div', { class: 'card' }, h('h2', {}, 'קוד הורה וגיבוי'),
       h('p', { class: 'muted' }, 'הכל שמור רק במכשיר הזה: מילים, תמונות, הקלטות והתקדמות. הגיבוי הוא קובץ אחד ששולחים לטלפון או ל-Drive, ומשחזרים ממנו בכל מכשיר.'),
       h('div', { class: 'btns' },
