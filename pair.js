@@ -21,13 +21,30 @@ async function devFetch(path) {
 // the JSON only carries their versions, so the tablet knows what to fetch. Ids are the phone's own ids: on the tablet a
 // copied word keeps the phone's id in `cid` (the stable id across devices), so photo keys 'w:<cid>' match.
 function fnv(str) { let x = 0x811c9dc5; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36) + str.length.toString(36); }
-async function contentDoc(c, all) {
+// More than one parent (Etgar 10.12.2026): both phones write the same family content and read each other's.
+// Ids are shared (a phone that receives a word keeps its id), a deletion travels as a tombstone ('deleted'), and a word or
+// routine is never deleted only because it is missing from the other phone's copy (it may not have arrived there yet).
+const famTombs = () => JSON.parse(localStorage.getItem('fam-del') || '{}');
+function addTombs(cid, ids) {
+  if (!ids || !ids.length) return;
+  const t = famTombs(); const set = new Set(t[cid] || []); ids.forEach(x => set.add(x)); t[cid] = [...set].slice(-500);
+  localStorage.setItem('fam-del', JSON.stringify(t));
+}
+// what this phone deleted since its last push: the ids it sent last time that are gone now
+function noteDeleted(c, ws, rts) {
+  const seen = JSON.parse(localStorage.getItem('fam-ids') || '{}');
+  const now = [...ws.map(w => w.id), ...rts.map(r => r.id)];
+  if (seen[c.id]) addTombs(c.id, seen[c.id].filter(x => !now.includes(x)));
+  seen[c.id] = now; localStorage.setItem('fam-ids', JSON.stringify(seen));
+}
+async function contentDoc(c, all, fam) {
   const ws = all.filter(w => w.childId === c.id).sort((a, b) => a.order - b.order);
   const rts = (await DB.get('routines:' + c.id)) || [];
   const aac = (await DB.get('aac:' + c.id)) || null;
   const v = (o, f) => (o[f] ? String(o[f + 'V'] || '') : '');
+  if (fam) noteDeleted(c, ws, rts);
   return {
-    v: 1, child: { id: c.id, name: c.name, photoV: v(c, 'photo') },
+    v: 1, child: { id: c.id, name: c.name, photoV: v(c, 'photo') }, deleted: fam ? (famTombs()[c.id] || []) : undefined,
     words: ws.map(w => ({ id: w.id, text: w.text, emoji: w.emoji || '', img: w.img || null, audioFile: w.audioFile || null,
       status: w.status === 'active' ? 'active' : 'queue', order: w.order, photoV: v(w, 'photo'), audioV: v(w, 'audio') })),
     routines: rts.map(r => ({ id: r.id, name: r.name, steps: r.steps.map(st => ({ id: st.id, key: st.key || null, text: st.text, emoji: st.emoji || '', photoV: v(st, 'photo'), audioV: v(st, 'audio') })) })),
@@ -39,17 +56,21 @@ async function contentDoc(c, all) {
 async function pushContent() {
   if (!FEATURES.accounts || DEV.token || typeof ACC === 'undefined' || !ACC.me || ACC.me.role !== 'parent') return;
   try {
-    const { content, paired } = await api('/api/sync/content');
+    let { content, paired, family } = await api('/api/sync/content');
     if (!paired) return;
+    if (family) { await familyPull(true); content = (await api('/api/sync/content')).content; }
     const remote = new Map(content.map(r => [r.key, r.ver]));
     const all = await DB.allWords();
     for (const c of children) {
-      const body = JSON.stringify(await contentDoc(c, all)), ver = fnv(body);
+      if (family && c.demo) continue;  // the quick-try child stays on this phone
+      const body = JSON.stringify(await contentDoc(c, all, family)), ver = fnv(body);
       if (remote.get('k:' + c.id) === ver) continue;
-      await fetch(syncUrl('content', 'k:' + c.id), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Ver': ver, ...authHdr() }, body });
+      const pr = await fetch(syncUrl('content', 'k:' + c.id), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Ver': ver, ...authHdr() }, body });
+      if (pr.ok && family) { const sn = JSON.parse(localStorage.getItem('fam-content') || '{}'); sn['k:' + c.id] = ver; localStorage.setItem('fam-content', JSON.stringify(sn)); }
     }
-    // a child removed on the phone stops updating (what the tablet already has stays there)
-    for (const k of remote.keys()) if (!children.some(c => 'k:' + c.id === k)) await fetch(syncUrl('content', k), { method: 'DELETE', headers: authHdr() });
+    // a child removed on the phone stops updating (what the tablet already has stays there).
+    // With another parent the child stays: it may be one this phone has not received yet.
+    if (!family) for (const k of remote.keys()) if (!children.some(c => 'k:' + c.id === k)) await fetch(syncUrl('content', k), { method: 'DELETE', headers: authHdr() });
   } catch (e) { /* offline: next change */ }
 }
 // Any change on the phone (a word, a routine, the board) goes to the tablet's copy a few seconds later.
@@ -60,13 +81,16 @@ let _pcT = null;
 // Merge rules: the parent's content wins (text, picture, voice, order, routines, board), but nothing made on the tablet is
 // deleted: words, routines and board buttons made here stay, and progress (status, streaks, stars) never leaves the device.
 const normText = t => stripNiqqud(String(t || '')).trim();
-async function devBlob(kind, key) { const r = await devFetch('/api/sync/' + kind + '/' + encodeURIComponent(key)); return r.ok ? r.blob() : null; }
+const PULL = { get: p => devFetch(p), fam: false };
+async function devBlob(kind, key) { const r = await PULL.get('/api/sync/' + kind + '/' + encodeURIComponent(key)); return r.ok ? r.blob() : null; }
 // Take the parent's photo / voice for one field. `pv` remembers which parent version is here, so a photo the parent removed
 // is removed here too, but a photo added on the tablet is never touched.
 async function takeMedia(o, field, kind, key, ver, have) {
   const pv = 'p_' + field;
+  if (ver && PULL.fam && o[field] && String(o[field + 'V'] || '') === ver) { o[pv] = ver; return 0; }  // this phone's own photo / voice
   if (ver) {
-    if (o[pv] !== ver && have.get(key) === ver) { const b = await devBlob(kind, key); if (b) { o[field] = b; o[field + 'V'] = uid(); o[pv] = ver; return 1; } }
+    // between parents the version stays the same on both phones, so the backup does not upload it again (no ping-pong)
+    if (o[pv] !== ver && have.get(key) === ver) { const b = await devBlob(kind, key); if (b) { o[field] = b; o[field + 'V'] = PULL.fam ? ver : uid(); o[pv] = ver; return 1; } }
   } else if (o[pv]) { o[field] = null; o[pv] = null; return 1; }
   return 0;
 }
@@ -75,8 +99,7 @@ async function applyParentContent(doc, media) {
   if (!P || !P.id) return 0;
   // Which child here is the parent's child: already linked, the same name, or the quick try (it gets the real name, like at home).
   let c = children.find(x => x.cid === P.id || x.id === P.id)
-    || children.find(x => !x.cid && !x.demo && normText(x.name) === normText(P.name))
-    || children.find(x => !x.cid && x.demo);
+    || (PULL.fam ? null : children.find(x => !x.cid && !x.demo && normText(x.name) === normText(P.name)) || children.find(x => !x.cid && x.demo));
   if (!c) { c = { id: P.id, name: P.name, photo: null, photoV: null, audio: null, audioV: null }; children.push(c); }
   c.cid = P.id; c.name = P.name || c.name; c.demo = false;
   await takeMedia(c, 'photo', 'photos', 'c:' + P.id, P.photoV, media.photos);
@@ -85,8 +108,11 @@ async function applyParentContent(doc, media) {
   // words
   const mine = (await DB.allWords()).filter(w => w.childId === c.id);
   const used = new Set(), idMap = {};
+  const gone = new Set(PULL.fam ? [...(famTombs()[c.id] || []), ...(doc.deleted || [])] : []);
+  if (PULL.fam) addTombs(c.id, doc.deleted);
   for (const pw of doc.words || []) {
-    let w = mine.find(x => x.cid === pw.id) || mine.find(x => x.id === pw.id) || mine.find(x => !x.cid && !used.has(x.id) && normText(x.text) === normText(pw.text));
+    if (gone.has(pw.id)) continue;
+    let w = mine.find(x => x.cid === pw.id) || mine.find(x => x.id === pw.id) || (PULL.fam ? null : mine.find(x => !x.cid && !used.has(x.id) && normText(x.text) === normText(pw.text)));
     if (!w) w = { id: pw.id, childId: c.id, photo: null, audio: null, status: pw.status === 'active' ? 'active' : 'queue', streak: 0, fromParent: true };
     used.add(w.id); idMap[pw.id] = w.id; w.cid = pw.id;
     Object.assign(w, { text: pw.text, emoji: pw.emoji || '', img: pw.img || null, audioFile: pw.audioFile || null, order: pw.order });
@@ -96,13 +122,15 @@ async function applyParentContent(doc, media) {
   }
   // a word the parent deleted goes only if it came from the parent; words made on the tablet stay
   const keep = new Set((doc.words || []).map(x => x.id));
-  for (const w of mine) if (w.fromParent && w.cid && !keep.has(w.cid)) await DB.delWord(w.id);
+  if (PULL.fam) { for (const w of mine) if (gone.has(w.id) || gone.has(w.cid)) await DB.delWord(w.id); }
+  else for (const w of mine) if (w.fromParent && w.cid && !keep.has(w.cid)) await DB.delWord(w.id);
 
   // routines: the parent's routines replace their earlier copy; routines made on the tablet stay
   const local = (await DB.get('routines:' + c.id)) || [];
   const oldStep = new Map(local.flatMap(r => r.steps).map(st => [st.id, st]));
   const rts = [];
   for (const pr of doc.routines || []) {
+    if (gone.has(pr.id)) continue;
     const r = { id: pr.id, name: pr.name, fromParent: true, steps: [] };
     for (const ps of pr.steps || []) {
       const st = Object.assign({ photo: null, audio: null }, oldStep.get(ps.id) || {}, { id: ps.id, key: ps.key || undefined, text: ps.text, emoji: ps.emoji || '' });
@@ -112,7 +140,8 @@ async function applyParentContent(doc, media) {
     }
     rts.push(r);
   }
-  for (const r of local) if (!r.fromParent && !rts.some(x => x.id === r.id)) rts.push(r);
+  // between parents a routine goes only by a tombstone; on the tablet the parent's earlier copies are replaced
+  for (const r of local) if ((PULL.fam ? !gone.has(r.id) : !r.fromParent) && !rts.some(x => x.id === r.id)) rts.push(r);
   await DB.set('routines:' + c.id, rts);
 
   // AAC board: the parent's layout and buttons win; a button made on the tablet stays, moved to a free cell if it is in the way
@@ -160,34 +189,48 @@ async function devicePull() {
     return got;
   } catch (e) { return 0; }
 }
-async function devicePullContent(recordings) {
-  const r = await devFetch('/api/sync/content'); if (!r.ok) return 0;
+async function devicePullContent(recordings, store = 'dev-content') {
+  const r = await PULL.get('/api/sync/content'); if (!r.ok) return 0;
   const { content } = await r.json();
   if (!content.length) return 0;
-  const pr = await devFetch('/api/sync/photos');
+  const pr = await PULL.get('/api/sync/photos');
   const photos = pr.ok ? (await pr.json()).photos : [];
   const media = { photos: new Map(photos.map(x => [x.key, x.ver])), voices: new Map(recordings.filter(x => /^(wa|ra):/.test(x.key)).map(x => [x.key, x.ver])) };
   // apply again when the JSON changed, or when a photo / voice it points to arrived later
   const mediaSig = fnv(JSON.stringify([...media.photos].sort()) + JSON.stringify([...media.voices].sort()));
-  const seen = JSON.parse(localStorage.getItem('dev-content') || '{}');
+  const seen = JSON.parse(localStorage.getItem(store) || '{}');
   let n = 0, cur = null;
   for (const x of content) {
     const sig = (x.ver || x.updated_at) + '|' + mediaSig;
     if (seen[x.key] === sig) continue;
-    const res = await devFetch('/api/sync/content/' + encodeURIComponent(x.key));
+    if (PULL.fam && seen[x.key] === String(x.ver)) { seen[x.key] = sig; continue; }  // the copy this phone just sent
+    const res = await PULL.get('/api/sync/content/' + encodeURIComponent(x.key));
     if (!res.ok) continue;
     const c = await applyParentContent(await res.json(), media);
     if (!c) continue;
     seen[x.key] = sig; n++;
     if (!child || child.id === c.id || child.demo) cur = cur || c;
   }
+  localStorage.setItem(store, JSON.stringify(seen));
   if (!n) return 0;
-  localStorage.setItem('dev-content', JSON.stringify(seen));
   blobUrls.clear();
   // the child on screen gets the new words / routines / board now
   const c = cur || child;
   if (c) { await loadChild(children.find(x => x.id === c.id) || c); await rebalance(); if (typeof aacLoad === 'function' && AAC) await aacLoad(); }
   return n;
+}
+
+// ---------- on a parent's phone, when the family has another parent: take what they changed ----------
+let _famBusy = false;
+async function familyPull(force) {
+  if (!FEATURES.accounts || DEV.token || typeof ACC === 'undefined' || !ACC.me || (!force && (!ACC.me.family || ACC.me.family.parents < 2)) || _famBusy) return 0;
+  _famBusy = true; PULL.get = p => fetch(FEATURES.api + p, { headers: authHdr() }); PULL.fam = true;
+  try {
+    const rr = await PULL.get('/api/sync/recordings');
+    const recordings = rr.ok ? (await rr.json()).recordings : [];
+    return await devicePullContent(recordings, 'fam-content');
+  } catch (e) { return 0; }
+  finally { PULL.get = p => devFetch(p); PULL.fam = false; _famBusy = false; }
 }
 
 // ---------- on the tablet: get a code, show it, wait for the parent ----------
@@ -297,7 +340,9 @@ function pairCard() {
 if (FEATURES.accounts) {
   window.addEventListener('load', () => {
     setTimeout(devicePull, 3000); setInterval(devicePull, 2 * 60 * 1000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && DEV.token) devicePull(); });
+    // a parent's phone: take the other parent's changes and send its own (pushContent does nothing without a tablet or another parent)
+    setInterval(() => { if (document.visibilityState === 'visible' && !DEV.token) pushContent(); }, 2 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (DEV.token) devicePull(); else pushContent(); });
     if (localStorage.getItem('pair-code')) setTimeout(() => { if (typeof ACC !== 'undefined' && ACC.me) approveDevice(localStorage.getItem('pair-code')); }, 2500);
   });
 }

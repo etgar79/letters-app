@@ -841,6 +841,7 @@ function parentScreen() {
     typeof reportScreen === 'function' ? h('button', { class: 'snap', onclick: reportScreen }, h('span', { class: 'snap-icon' }, '📊'),
       h('span', {}, h('b', {}, 'דוח התקדמות ועצות לתרגול'), h('br'), h('small', {}, 'מה עשינו, מה קשה, מה מעניין, ומה לתרגל הלאה'))) : null,
     typeof accountCard === 'function' ? accountCard() : null,
+    typeof familyCard === 'function' ? familyCard() : null,
     typeof staffLinksCard === 'function' ? staffLinksCard() : null,
     typeof pairCard === 'function' ? pairCard() : null,
     typeof routinesCard === 'function' ? routinesCard() : null,

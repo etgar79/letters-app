@@ -819,3 +819,7 @@ html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch i
 .howto h3 { margin: 14px 0 4px; }
 .howto ol.acc-points li { margin-bottom: 6px; }
 .howto summary::after, .howto[open] summary::after { content: none; }
+
+/* more than one parent (10.12.2026) */
+.fam-row .wtext { direction: ltr; text-align: right; overflow-wrap: anywhere; }
+.fam-note { background: var(--soft, #fff4d6); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }

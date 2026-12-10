@@ -98,7 +98,7 @@ function accountCard() {
       h('p', { class: 'muted' }, 'השרת שומר גם עותקי גיבוי משלו (מוצפנים) למקרה תקלה, 30 יום בלבד. מה שמוחקים נעלם גם מהם תוך 30 יום. "הורדת כל הנתונים שלי" נותן קובץ עם כל מה שנשמר עליך.'),
       h('div', { class: 'btns' },
         ACC.me.admin ? h('a', { class: 'btn primary', href: 'admin.html' }, 'ניהול משתמשים') : null,
-        h('button', { class: 'btn', onclick: async () => {
+        ACC.me.family && ACC.me.family.owner === false ? null : h('button', { class: 'btn', onclick: async () => {
           if (!(await confirmBox('למחוק את כל הגיבויים שלי מהענן?', 'כל ההקלטות והתמונות שגובו יימחקו מהשרת לתמיד, ושני המתגים ייכבו. גם טאבלטים מחוברים ינותקו, והתוכן ששמרנו בשבילם יימחק. מה שבמכשירים נשאר.', 'למחוק הכל מהענן'))) return;
           try { ACC.me.backups = (await api('/api/sync/all', 'DELETE')).backups; alert('נמחק. בענן לא נשאר גיבוי.'); } catch (e) { alert(e.message); }
           parentScreen();
@@ -118,7 +118,8 @@ function accountCard() {
       ACC.token = (await api('/api/' + kind, 'POST', body)).token; pw.value = ''; await accountRefresh(); parentScreen();
     } catch (e) { msg.textContent = e.message; }
   };
-  return h('div', { class: 'card' }, h('h2', {}, 'כניסה להורים ולגננות'), aboutApp(), msg, email, pw,
+  const famInvite = localStorage.getItem('family-code') ? h('p', { class: 'fam-note' }, '👨‍👩‍👧 קיבלת הזמנה להצטרף למשפחה. נכנסים או נרשמים עם המייל שלך, וההצטרפות תיפתח מיד אחרי זה.') : null;
+  return h('div', { class: 'card' }, h('h2', {}, 'כניסה להורים ולגננות'), famInvite, aboutApp(), msg, email, pw,
     h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה ל', h('a', { href: 'terms.html', target: '_blank' }, 'תנאי השימוש ומדיניות הפרטיות'), ' (נדרש רק בהרשמה)')),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => go('login') }, 'כניסה'), h('button', { class: 'btn', onclick: () => go('signup') }, 'הרשמה')));
 }
