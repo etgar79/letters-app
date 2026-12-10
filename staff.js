@@ -248,7 +248,7 @@ async function staffScreen() {
     catch (e) { sendMsg.textContent = e.message; }
   };
   screen(h('section', { class: 'parent staff' },
-    h('div', { class: 'parent-top' }, h('h1', {}, `מסך צוות · ${me.name}`), h('button', { class: 'btn', onclick: parentScreen }, 'חזרה')),
+    h('div', { class: 'parent-top' }, h('h1', {}, `מסך צוות · ${me.name}`), h('div', { class: 'btns top-btns' }, logoutBtn(), h('button', { class: 'btn', onclick: parentScreen }, 'חזרה'))),
     h('div', { class: 'card' }, h('h2', {}, 'הקוד שלך להורים'),
       h('div', { class: 'staff-code', dir: 'ltr' }, me.code.slice(0, 4) + ' ' + me.code.slice(4)),
       qrBox(link, 'staff-qr'),

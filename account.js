@@ -122,6 +122,15 @@ function accountCard() {
     h('label', { class: 'wrow acc-agree' }, agree, h('span', {}, 'קראתי ואני מסכים/ה ל', h('a', { href: 'terms.html', target: '_blank' }, 'תנאי השימוש ומדיניות הפרטיות'), ' (נדרש רק בהרשמה)')),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => go('login') }, 'כניסה'), h('button', { class: 'btn', onclick: () => go('signup') }, 'הרשמה')));
 }
+// Sign out, from anywhere (top of the parent and staff screens). Etgar 10.12.2026.
+async function logoutNow() {
+  if (!(await confirmBox('לצאת מהחשבון?', 'מה שבמכשיר נשאר. הגיבוי בענן נשאר בחשבון, ואפשר להיכנס שוב בכל רגע.', 'יציאה מהחשבון'))) return;
+  try { await api('/api/logout', 'POST'); } catch (e) { /* signed out anyway */ }
+  ACC.token = null; ACC.me = null; parentScreen();
+}
+function logoutBtn() {
+  return typeof ACC !== 'undefined' && ACC.me ? h('button', { class: 'btn logout-btn', onclick: logoutNow, title: ACC.me.email }, 'יציאה מהחשבון') : null;
+}
 // Everything the server keeps about me, as one zip (spec: בית-אותיות-גיבוי-לפי-משתמש.md). Only for the signed-in user.
 async function downloadMyData(e) {
   const b = e && e.target; if (b) { b.disabled = true; b.textContent = 'מכין…'; }

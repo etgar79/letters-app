@@ -343,6 +343,25 @@ function pinPad(onOk, mode = 'check') {
 }
 
 // First run: welcome → parent code → first child.
+// For the parent: how child mode works and how to connect the child's own device (Etgar 10.12.2026).
+// Open the first time, then folded (the parent opens it when needed).
+function howToCard() {
+  const seen = localStorage.getItem('howto-seen') === '1';
+  return h('details', { class: 'card howto', open: !seen, ontoggle: e => { if (!e.target.open) localStorage.setItem('howto-seen', '1'); } },
+    h('summary', {}, h('h2', {}, '📘 איך זה עובד')),
+    h('h3', {}, 'מצב ילד/ה'),
+    h('ul', { class: 'acc-points' },
+      h('li', {}, 'הכפתור "חזרה למשחק" למעלה מעביר למצב ילד/ה: מסך גדול ופשוט עם הברכה והמשחקים, בלי הגדרות.'),
+      h('li', {}, 'הילד/ה לא יכול/ה להגיע לכאן לבד. כדי לחזור למסך הורה: לחיצה ארוכה (2 שניות) על ⚙ הקטן בפינה, ואז קוד ההורה.'),
+      h('li', {}, 'כמה ילדים? לחיצה על התמונה למעלה במסך הילד/ה מחליפה ביניהם.')),
+    h('h3', {}, 'מכשיר נפרד לילד/ה (טאבלט)'),
+    h('ol', { class: 'acc-points' },
+      h('li', {}, 'בטלפון שלך: נכנסים לחשבון (בכרטיס "חשבון" למטה).'),
+      h('li', {}, 'בטאבלט: פותחים את abc.1979.co.il (בפעם הראשונה עוברים את מסך הפתיחה), נכנסים למסך הורה (לחיצה ארוכה על ⚙) ולוחצים "חיבור הטבלט לחשבון". מופיע קוד וברקוד.'),
+      h('li', {}, 'בטלפון: סורקים את הברקוד במצלמה, או ב"מכשירים מצומדים" כאן מקלידים את המספר, ומאשרים.'),
+      h('li', {}, 'זהו. בטאבלט לא צריך סיסמה. הוא מקבל מהטלפון את המילים, הרצפים ולוח התקשורת, ואת ההקלטות והתמונות אם הגיבוי בענן מופעל. בטאבלט לוחצים "חזרה למשחק" ומשאירים אותו במצב ילד/ה.')),
+    h('p', { class: 'muted' }, 'טיפ: בטאבלט אפשר להוסיף את האתר למסך הבית ("הוספה למסך הבית" בתפריט הדפדפן), והוא ייפתח כמו אפליקציה, גם בלי אינטרנט.'));
+}
 function onboarding() {
   screen(h('section', { class: 'parent onboarding' },
     h('div', { class: 'card' },
@@ -813,7 +832,8 @@ function parentScreen() {
 
   screen(h('section', { class: 'parent' },
     typeof inboxCard === 'function' ? inboxCard() : null,
-    h('div', { class: 'parent-top' }, h('h1', {}, 'מסך הורה'), h('button', { class: 'btn', onclick: () => (children.length > 1 ? childPicker() : homeScreen()) }, 'חזרה למשחק')),
+    h('div', { class: 'parent-top' }, h('h1', {}, 'מסך הורה'), h('div', { class: 'btns top-btns' }, typeof logoutBtn === 'function' ? logoutBtn() : null, h('button', { class: 'btn', onclick: () => (children.length > 1 ? childPicker() : homeScreen()) }, 'חזרה למשחק'))),
+    howToCard(),
     h('div', { class: 'card' }, h('h2', {}, 'ילדים'),
       h('p', { class: 'muted' }, 'לכל ילד יש מילים, הגדרות והתקדמות משלו. ההגדרות למטה הן של הילד המסומן.'), kids),
     typeof recordAllScreen === 'function' ? h('button', { class: 'snap', onclick: () => recordAllScreen() }, h('span', { class: 'snap-icon' }, '🎙'),

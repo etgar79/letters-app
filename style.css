@@ -804,3 +804,18 @@ html[data-motion="off"] .acc-switch input, html[data-motion="off"] .acc-switch i
   .wrow .icon { width: 36px; height: 36px; flex: none; }
   .wrow .thumb { width: 40px; height: 40px; }
 }
+
+/* sign out at the top of parent / staff screens */
+.top-btns { margin: 0; flex-wrap: nowrap; }
+.logout-btn { color: #8A4B3C; }
+@media (max-width: 480px) { .top-btns .btn { padding: 8px 10px; font-size: 14px; } }
+
+/* parent: how it works */
+.howto summary { cursor: pointer; list-style: none; }
+.howto summary::-webkit-details-marker { display: none; }
+.howto summary h2 { display: inline; margin: 0; }
+.howto summary::after { content: ' ▾'; color: var(--muted, #6b7b80); }
+.howto[open] summary::after { content: ' ▴'; }
+.howto h3 { margin: 14px 0 4px; }
+.howto ol.acc-points li { margin-bottom: 6px; }
+.howto summary::after, .howto[open] summary::after { content: none; }
