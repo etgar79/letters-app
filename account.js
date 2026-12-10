@@ -1,7 +1,7 @@
 'use strict';
 // Parent account (only when FEATURES.accounts is on). Only the parent's email reaches the server; child data stays on the device.
 // Cloud backup of the parent's recordings / photos is opt-in, each behind its own switch with a consent screen (Etgar, 05.12.2026).
-const TERMS_VERSION = 'terms-2026-12-05-draft3';      // must match server.py
+const TERMS_VERSION = 'terms-2026-12-10-v4';      // must match server.py
 const BACKUP_TEXT_VERSION = 'backup-2026-12-05-v1';   // must match server.py; bump when the consent text below changes
 const ACC = {
   get token() { return localStorage.getItem('acc-token'); },
